@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { objectInput, optionalString, requiredString, ValidationError } from '../../src/protocol/validate.ts'
+import { REQUEST_NAMES, type RequestName } from '../../src/protocol/requests.ts'
 import { HostCodedError, registerHandlers, wrapHandler, type Handler } from '../../src/worker/router.ts'
 
 test('objectInput accepts absent input and allowed keys, refuses others', () => {
@@ -62,8 +63,9 @@ test('registerHandlers registers exactly the allowlisted names and disposes them
     }
   }
   const noop: Handler = () => null
-  const registration = registerHandlers(panels, { 'app.status': noop, 'tasks.list': noop }, () => undefined)
-  assert.deepEqual(registered.sort(), ['app.status', 'tasks.list'])
+  const all = Object.fromEntries(REQUEST_NAMES.map((name) => [name, noop])) as Record<RequestName, Handler>
+  const registration = registerHandlers(panels, all, () => undefined)
+  assert.deepEqual(registered.sort(), [...REQUEST_NAMES].sort())
   registration.dispose()
-  assert.equal(disposed, 2)
+  assert.equal(disposed, REQUEST_NAMES.length)
 })

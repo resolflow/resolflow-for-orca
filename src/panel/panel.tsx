@@ -3,7 +3,6 @@
 // (Orca's panel has none); everything goes through the plugin's own worker.
 import {
   atom,
-  Badge,
   Button,
   Callout,
   EmptyState,
@@ -12,7 +11,7 @@ import {
   ListItem,
   plugin,
   read,
-  Row,
+  Separator,
   set,
   Skeleton,
   Stack,
@@ -21,6 +20,7 @@ import {
 } from 'orca'
 import type { AppStatus, TaskListPage } from '../protocol/requests.ts'
 import type { Result } from '../shared/result.ts'
+import { ConnectionSection, loadConnection } from './connection-view.tsx'
 import { strings } from './strings.ts'
 
 type Load<T> = { state: 'loading' } | { state: 'ready'; value: T } | { state: 'error' }
@@ -36,8 +36,8 @@ export async function refresh(): Promise<void> {
   set(status, { state: 'loading' })
   set(tasks, { state: 'loading' })
   const [statusAnswer, taskAnswer] = await Promise.allSettled([
-    plugin.request('app.status', undefined, { timeoutMs: 10_000 }),
-    plugin.request('tasks.list', {}, { timeoutMs: 10_000 })
+    plugin.request('app.status', undefined, { timeoutMs: 15_000 }),
+    plugin.request('tasks.list', {}, { timeoutMs: 15_000 })
   ])
   set(status, statusAnswer.status === 'fulfilled' ? unwrap(statusAnswer.value) : { state: 'error' })
   set(tasks, taskAnswer.status === 'fulfilled' ? unwrap(taskAnswer.value) : { state: 'error' })
@@ -45,17 +45,8 @@ export async function refresh(): Promise<void> {
 
 export function setup(_ctx: PanelContext): void {
   void refresh()
-}
-
-function ConnectionStrip() {
-  return (
-    <Row justify="between">
-      <Text muted size="sm">
-        {strings.cloudStatus}
-      </Text>
-      <Badge tone="neutral">{strings.notConnected}</Badge>
-    </Row>
-  )
+  // Revalidate the saved connection with Cloud each time the panel opens (journey D).
+  void loadConnection(true)
 }
 
 function TaskList({ page }: { page: TaskListPage }) {
@@ -94,13 +85,12 @@ export default function Panel() {
   const currentStatus = read(status)
   const currentTasks = read(tasks)
   const failed = currentStatus.state === 'error' || currentTasks.state === 'error'
+  const secretProtection = currentStatus.state === 'ready' ? currentStatus.value.host.secretProtection : 'unknown'
   return (
     <Stack gap="md">
       <Heading>{strings.title}</Heading>
-      <ConnectionStrip />
-      <Text muted size="sm">
-        {strings.connectHint}
-      </Text>
+      <ConnectionSection secretProtection={secretProtection} />
+      <Separator />
       {failed ? (
         <Callout tone="danger" title={strings.errorTitle} icon="error">
           <Stack gap="sm">

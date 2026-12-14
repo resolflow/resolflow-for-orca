@@ -3,6 +3,9 @@
 // Names here are internal to the plugin; they are not Orca methods or Resolflow Cloud endpoints.
 import type { Result } from '../shared/result.ts'
 import type { HostCapabilities } from '../host/capabilities.ts'
+import type { ConnectionView } from '../worker/connection.ts'
+
+export type { ConnectionView }
 
 export type TaskSummary = {
   id: string
@@ -22,11 +25,17 @@ export type TaskListPage = {
 export type AppStatus = {
   pluginVersion: string
   host: HostCapabilities
-  connection: { state: 'disconnected' }
+  connection: ConnectionView
 }
 
 /** Every request the worker answers. Anything else is refused with `unknown_method`. */
-export const REQUEST_NAMES = ['app.status', 'tasks.list'] as const
+export const REQUEST_NAMES = [
+  'app.status',
+  'tasks.list',
+  'connection.status',
+  'connection.connect',
+  'connection.disconnect'
+] as const
 export type RequestName = (typeof REQUEST_NAMES)[number]
 
 declare module 'orca' {
@@ -36,5 +45,14 @@ declare module 'orca' {
     'app.status': { output: Result<AppStatus> }
     /** One bounded page of tasks. */
     'tasks.list': { input: { cursor?: string }; output: Result<TaskListPage> }
+    /** Current connection; `verify` re-checks the token and project with Cloud. */
+    'connection.status': { input: { verify?: boolean }; output: Result<ConnectionView> }
+    /**
+     * Validates a project token with Cloud, then stores it (OS keyring when `remember` and
+     * available, otherwise memory only). The token is never sent back to the panel.
+     */
+    'connection.connect': { input: { token: string; remember: boolean }; output: Result<ConnectionView> }
+    /** Forgets the token and connection metadata. */
+    'connection.disconnect': { output: Result<ConnectionView> }
   }
 }
