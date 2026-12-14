@@ -1,18 +1,50 @@
 // SPDX-License-Identifier: Apache-2.0
 // Every user-facing string of the panel, in one place for future translation.
+import type { ErrorCode } from '../shared/result.ts'
+
+export const LINKS = {
+  signup: 'https://resolflow.ai/?utm_source=orca-connector&utm_medium=integration&utm_campaign=orca-launch',
+  home: 'https://resolflow.ai/?utm_source=orca-connector&utm_medium=integration&utm_campaign=orca-launch'
+} as const
 
 export const strings = {
   title: 'Resolflow',
   cloudStatus: 'Cloud status',
-  notConnected: 'Not connected',
-  connectHint: 'Connecting a Resolflow project arrives in the next version of this plugin.',
+  connectionState: {
+    disconnected: 'Not connected',
+    connected: 'Connected',
+    offline: 'Offline',
+    checking: 'Checking…'
+  },
+  intro:
+    'Connect one Resolflow project to see its tasks here. The plugin sends your project token only to Resolflow Cloud (api.resolflow.ai). It never gives it to agents, prompts or logs, and never stores it outside your OS keyring.',
+  tokenLabel: 'Project token',
+  tokenPlaceholder: 'Paste a project token',
+  tokenHelp: 'A project lead creates tokens in the project’s Connect agent tab on resolflow.ai.',
+  remember: 'Remember on this computer (OS keyring)',
+  rememberUnavailable: 'No OS keyring available: the token is kept only until Orca restarts.',
+  connect: 'Connect',
+  connecting: 'Connecting…',
+  createAccount: 'Create a free Resolflow account',
+  openResolflow: 'Open resolflow.ai',
+  connectedTo: 'Project',
+  credential: { keyring: 'Remembered in OS keyring', session: 'This session only' },
+  disconnect: 'Disconnect',
+  checkConnection: 'Check connection',
+  projectScoped: 'This token gives access to one project only.',
+  offlineHint: 'Resolflow can’t be reached right now. Showing what was last known.',
+  disconnectReason: {
+    session_ended: 'Your session-only connection ended when Orca restarted. Connect again.',
+    credential_missing: 'The saved token is no longer available. Connect again.',
+    revoked: 'Resolflow refused the token (revoked or expired). Connect with a new token.',
+    project_changed: 'The token now belongs to a different project, so it was disconnected.'
+  },
   sampleData: 'Sample data',
   sampleDataHint: 'These are sample tasks. Nothing is sent to Resolflow Cloud yet.',
   tasks: 'Tasks',
   noTasks: 'No tasks',
   loading: 'Loading',
   retry: 'Retry',
-  hostTitle: 'Orca host',
   hostApi: (major: number, minor: number) => `Host API ${major}.${minor}`,
   secretStore: {
     'os-keyring': 'Credentials are protected by the OS keyring',
@@ -24,3 +56,17 @@ export const strings = {
   priority: (value: string | null) => (value ? `Priority: ${value}` : 'No priority'),
   status: (value: string) => `Status: ${value}`
 } as const
+
+const ERROR_TEXT: Partial<Record<ErrorCode, string>> = {
+  invalid_input: 'That does not look like a Resolflow project token.',
+  unauthorized: 'Resolflow did not accept this token. Check that it is current and was copied completely.',
+  forbidden: 'This token is not allowed to read the project.',
+  rate_limited: 'Too many requests. Wait a moment and try again.',
+  network: 'Could not reach Resolflow. Check your connection and try again.',
+  timeout: 'Resolflow did not answer in time. Try again.',
+  cancelled: 'The request was replaced by a newer one.'
+}
+
+export function errorText(code: ErrorCode): string {
+  return ERROR_TEXT[code] ?? 'Something went wrong talking to Resolflow. Try again.'
+}
