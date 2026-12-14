@@ -39,10 +39,28 @@ export const strings = {
     revoked: 'Resolflow refused the token (revoked or expired). Connect with a new token.',
     project_changed: 'The token now belongs to a different project, so it was disconnected.'
   },
-  sampleData: 'Sample data',
-  sampleDataHint: 'These are sample tasks. Nothing is sent to Resolflow Cloud yet.',
   tasks: 'Tasks',
-  noTasks: 'No tasks',
+  noTasks: 'No tasks yet',
+  noTasksHint: 'Tasks created in this Resolflow project appear here.',
+  connectToSeeTasks: 'Connect a project to see its tasks.',
+  refresh: 'Refresh',
+  loadMore: 'Load more',
+  backToTasks: '← Tasks',
+  openInResolflow: 'Open Resolflow',
+  readOnlyHint: 'Read-only view. Changes happen in Resolflow or through your agent.',
+  staleData: (time: string) => `Offline: showing tasks as of ${time}.`,
+  unavailable: 'Not available',
+  none: 'None',
+  noDescription: 'No description.',
+  todos: (done: number, total: number) => `${done}/${total} todos`,
+  field: {
+    todos: 'Progress',
+    milestone: 'Milestone',
+    due: 'Due',
+    blockedBy: 'Blocked by',
+    id: 'Task ID',
+    description: 'Description'
+  },
   loading: 'Loading',
   retry: 'Retry',
   hostApi: (major: number, minor: number) => `Host API ${major}.${minor}`,
@@ -64,7 +82,9 @@ const ERROR_TEXT: Partial<Record<ErrorCode, string>> = {
   rate_limited: 'Too many requests. Wait a moment and try again.',
   network: 'Could not reach Resolflow. Check your connection and try again.',
   timeout: 'Resolflow did not answer in time. Try again.',
-  cancelled: 'The request was replaced by a newer one.'
+  cancelled: 'The request was replaced by a newer one.',
+  not_found: 'That task no longer exists or you cannot see it.',
+  disconnected: 'Connect a Resolflow project first.'
 }
 
 export function errorText(code: ErrorCode): string {

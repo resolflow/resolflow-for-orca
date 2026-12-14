@@ -21,15 +21,14 @@ test('app.status reports host capabilities with only the granted ones available'
   await worker.deactivate()
 })
 
-test('tasks.list returns labelled sample data and refuses unknown fields', async () => {
+test('tasks are refused until a project is connected, and inputs are validated', async () => {
   const worker = await mountWorker(main, { host: mockHost({ capabilities: CAPS }) })
-  const answer = await worker.request('tasks.list', {})
-  assert.equal(answer.ok, true)
-  if (answer.ok) {
-    assert.equal(answer.data.source, 'fixture')
-    assert.equal(answer.data.tasks.length, 3)
-  }
+  assert.deepEqual(await worker.request('tasks.list', {}), { ok: false, error: { code: 'disconnected', message: 'Connect a Resolflow project first' } })
+  assert.deepEqual(await worker.request('tasks.get', { id: 'abc' }), { ok: false, error: { code: 'disconnected', message: 'Connect a Resolflow project first' } })
   await assert.rejects(worker.request('tasks.list', { cursor: 'ok', extra: 1 } as never), hasCode('invalid_params'))
+  await assert.rejects(worker.request('tasks.list', { cursor: 'has space' }), hasCode('invalid_params'))
+  await assert.rejects(worker.request('tasks.get', { id: '../../etc/passwd' }), hasCode('invalid_params'))
+  await assert.rejects(worker.request('tasks.get', {} as never), hasCode('invalid_params'))
   await worker.deactivate()
 })
 

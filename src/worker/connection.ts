@@ -125,13 +125,13 @@ export function createConnectionManager({ vault, storage, createClient, now = ()
      * Runs a Cloud read for the current connection. The answer is dropped (`cancelled`) when the
      * connection changed while it ran, and an unauthorized answer ends the connection.
      */
-    async withClient<T>(work: (client: CloudClient) => Promise<T>): Promise<T> {
+    async withClient<T>(work: (client: CloudClient, project: ProjectIdentity, generation: number) => Promise<T>): Promise<T> {
       // Capture before any await: a disconnect during the credential read must also count.
       const startedAt = generation
       const found = await current()
       if (!('stored' in found)) throw new CloudError('disconnected', 'Connect a Resolflow project first')
       try {
-        const result = await work(createClient(found.token))
+        const result = await work(createClient(found.token), found.stored.project, startedAt)
         if (startedAt !== generation) throw new CloudError('cancelled', 'The connection changed')
         return result
       } catch (error) {
