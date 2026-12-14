@@ -17,7 +17,16 @@ export type TaskListPage = {
   stale: boolean
 }
 
-export type TaskView = { task: TaskDetail; link: string; fetchedAt: number; stale: boolean }
+export type TaskView = {
+  task: TaskDetail
+  link: string
+  /** True when `link` opens the task itself; false when it opens the dashboard (no workspace id yet). */
+  deepLink: boolean
+  /** The connected project's name, for the "choose this project" hint. */
+  projectName: string
+  fetchedAt: number
+  stale: boolean
+}
 
 export type AppStatus = {
   pluginVersion: string

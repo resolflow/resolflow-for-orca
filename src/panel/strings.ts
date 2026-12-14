@@ -48,6 +48,7 @@ export const strings = {
   backToTasks: '← Tasks',
   openInResolflow: 'Open Resolflow',
   readOnlyHint: 'Read-only view. Changes happen in Resolflow or through your agent.',
+  openHint: (project: string) => `Opens your Resolflow dashboard. Choose “${project}” in the project menu at the top to find this task.`,
   staleData: (time: string) => `Offline: showing tasks as of ${time}.`,
   unavailable: 'Not available',
   none: 'None',
