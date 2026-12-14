@@ -15,18 +15,30 @@ export const remember = atom(true)
 export const pending = atom(false)
 export const connectError = atom<ErrorCode | null>(null)
 
+type Listener = (view: ConnectionView) => void
+let listener: Listener = () => undefined
+/** The panel uses this to (re)load tasks whenever the connection changes. */
+export function onConnectionChange(next: Listener): void {
+  listener = next
+}
+
+function settle(view: ConnectionView): void {
+  set(connection, { state: 'ready', view })
+  listener(view)
+}
+
 export async function loadConnection(verify: boolean): Promise<void> {
   set(connection, { state: 'checking' })
   try {
     const answer = await plugin.request('connection.status', { verify }, { timeoutMs: 30_000 })
-    if (answer.ok) set(connection, { state: 'ready', view: answer.data })
+    if (answer.ok) settle(answer.data)
     else {
       set(connectError, answer.error.code)
-      set(connection, { state: 'ready', view: { state: 'disconnected' } })
+      settle({ state: 'disconnected' })
     }
   } catch {
     set(connectError, 'unknown')
-    set(connection, { state: 'ready', view: { state: 'disconnected' } })
+    settle({ state: 'disconnected' })
   }
 }
 
@@ -38,7 +50,7 @@ export async function connect(canRemember: boolean): Promise<void> {
   set(connectError, null)
   try {
     const answer = await plugin.request('connection.connect', { token, remember: canRemember && read(remember) }, { timeoutMs: 30_000 })
-    if (answer.ok) set(connection, { state: 'ready', view: answer.data })
+    if (answer.ok) settle(answer.data)
     else set(connectError, answer.error.code)
   } catch {
     set(connectError, 'unknown')
@@ -52,7 +64,7 @@ export async function disconnect(): Promise<void> {
   set(pending, true)
   try {
     const answer = await plugin.request('connection.disconnect', undefined, { timeoutMs: 15_000 })
-    if (answer.ok) set(connection, { state: 'ready', view: answer.data })
+    if (answer.ok) settle(answer.data)
   } catch {
     set(connectError, 'unknown')
   } finally {

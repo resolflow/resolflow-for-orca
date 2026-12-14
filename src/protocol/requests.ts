@@ -4,23 +4,20 @@
 import type { Result } from '../shared/result.ts'
 import type { HostCapabilities } from '../host/capabilities.ts'
 import type { ConnectionView } from '../worker/connection.ts'
+import type { TaskDetail, TaskSummary } from '../connector/dto.ts'
 
-export type { ConnectionView }
-
-export type TaskSummary = {
-  id: string
-  title: string
-  /** Raw Cloud status, never remapped. */
-  status: string
-  priority: string | null
-}
+export type { ConnectionView, TaskDetail, TaskSummary }
 
 export type TaskListPage = {
-  /** `fixture` until the Cloud connector lands (ORCA-003/004); the panel labels it. */
-  source: 'fixture' | 'cloud'
   tasks: TaskSummary[]
   nextCursor: string | null
+  /** When Cloud produced this page (ms since epoch). */
+  fetchedAt: number
+  /** True when Cloud could not be reached and this is the last page we had. */
+  stale: boolean
 }
+
+export type TaskView = { task: TaskDetail; link: string; fetchedAt: number; stale: boolean }
 
 export type AppStatus = {
   pluginVersion: string
@@ -32,6 +29,7 @@ export type AppStatus = {
 export const REQUEST_NAMES = [
   'app.status',
   'tasks.list',
+  'tasks.get',
   'connection.status',
   'connection.connect',
   'connection.disconnect'
@@ -43,8 +41,10 @@ declare module 'orca' {
   interface PluginRequests {
     /** Plugin version, detected host capabilities and connection state. */
     'app.status': { output: Result<AppStatus> }
-    /** One bounded page of tasks. */
-    'tasks.list': { input: { cursor?: string }; output: Result<TaskListPage> }
+    /** One bounded page of the connected project's tasks (read-only). `refresh` skips the cache. */
+    'tasks.list': { input: { cursor?: string; refresh?: boolean }; output: Result<TaskListPage> }
+    /** One task of the connected project, with a trusted link to open it in Resolflow. */
+    'tasks.get': { input: { id: string; refresh?: boolean }; output: Result<TaskView> }
     /** Current connection; `verify` re-checks the token and project with Cloud. */
     'connection.status': { input: { verify?: boolean }; output: Result<ConnectionView> }
     /**

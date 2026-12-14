@@ -8,6 +8,7 @@ import { detectCapabilities, type HostProbe } from '../host/capabilities.ts'
 import { createCredentialVault } from '../security/credentials.ts'
 import { createConnectionManager } from './connection.ts'
 import { createHandlers, PLUGIN_VERSION } from './handlers.ts'
+import { createTaskReader } from './tasks.ts'
 import { registerHandlers, type PanelBridge } from './router.ts'
 
 let registration: { dispose(): void } | null = null
@@ -29,7 +30,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     storage: orca.storage,
     createClient: (token) => createCloudClient({ token, userAgent: `resolflow-for-orca/${PLUGIN_VERSION}` })
   })
-  const handlers = createHandlers({ probe, connection })
+  const handlers = createHandlers({ probe, connection, tasks: createTaskReader(connection) })
   registration = registerHandlers(orca.panels as unknown as PanelBridge, handlers, (message) => orca.log(message))
 }
 
