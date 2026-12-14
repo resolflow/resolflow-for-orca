@@ -153,4 +153,6 @@ test('get returns the detail with a trusted link; disconnected refuses', async (
   const view = await reader.get(T1, false)
   assert.equal(view.task.id, T1)
   assert.equal(isTrustedLink(view.link), true)
+  assert.equal(view.deepLink, false)
+  assert.equal(view.projectName, 'A')
 })

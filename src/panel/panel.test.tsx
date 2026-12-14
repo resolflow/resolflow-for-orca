@@ -28,6 +28,8 @@ const detail: Result<TaskView> = {
   data: {
     task: { ...task('t1', UNTRUSTED), description: 'Line 1 <img src=x onerror=alert(1)>', milestone: 'M1', updatedAt: null, blockedBy: [], blocks: [] },
     link: 'https://app.resolflow.ai/dashboard',
+    deepLink: false,
+    projectName: 'Demo Project',
     fetchedAt: 0,
     stale: false
   }
@@ -91,6 +93,7 @@ test('opening a task shows its detail as text and returns to the list', async ()
   await view.press({ testId: 't1' })
   assert.ok(view.find({ text: 'Line 1 <img src=x onerror=alert(1)>' }))
   assert.ok(view.find({ text: 'Open Resolflow' }))
+  assert.ok(view.find({ text: 'Opens your Resolflow dashboard. Choose “Demo Project” in the project menu at the top to find this task.' }))
   assert.ok(view.find({ text: 'Read-only view. Changes happen in Resolflow or through your agent.' }))
   await view.press({ text: '← Tasks' })
   assert.equal(view.find({ text: 'Open Resolflow' }), null)

@@ -243,6 +243,11 @@ function TaskDetailBody({ view }: { view: TaskView }) {
       <Button variant="outline" icon="open-external" onPress={() => openInResolflow(view.link)}>
         {strings.openInResolflow}
       </Button>
+      {view.deepLink ? null : (
+        <Text muted size="xs">
+          {strings.openHint(view.projectName)}
+        </Text>
+      )}
       <Text muted size="xs">
         {strings.readOnlyHint}
       </Text>
