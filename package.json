@@ -1,0 +1,21 @@
+{
+  "name": "resolflow-for-orca",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Resolflow for Orca: an Orca plugin for Resolflow Cloud tasks.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "types": "${ORCA_CLI:-orca} plugin types .",
+    "validate": "${ORCA_CLI:-orca} plugin validate .",
+    "test": "${ORCA_CLI:-orca} plugin test .",
+    "test:unit": "node --test 'tests/unit/*.test.ts'",
+    "typecheck": "tsc -p .",
+    "manifest:check": "node scripts/check-manifest.mjs",
+    "check": "npm run manifest:check && npm run validate && npm run types && npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.25",
+    "typescript": "5.9.3"
+  }
+}

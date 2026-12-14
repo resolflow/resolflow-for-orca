@@ -1,0 +1,40 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/v1.4.310/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "resolflow-for-orca",
+  "name": "Resolflow for Orca",
+  "version": "0.1.0",
+  "description": "Bring your Resolflow Cloud tasks into Orca: browse authorized tasks, bind a workspace and launch your own agent on managed work.",
+  "author": {
+    "name": "Resolflow",
+    "url": "https://resolflow.ai"
+  },
+  "repository": "https://github.com/resolflow/resolflow-for-orca",
+  "license": "Apache-2.0",
+  "homepage": "https://resolflow.ai",
+  "engines": {
+    "orca": ">=1.4.260"
+  },
+  "pluginApi": 1,
+  "main": "src/worker/main.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "resolflow",
+        "title": "Resolflow",
+        "icon": "layers",
+        "entry": "src/panel/panel.tsx",
+        "ui": "components"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "secrets:own"
+    }
+  ]
+}
