@@ -4,10 +4,10 @@
 import type { Result } from '../shared/result.ts'
 import type { HostCapabilities } from '../host/capabilities.ts'
 import type { ConnectionView } from '../worker/connection.ts'
-import type { TaskDetail, TaskSummary } from '../connector/dto.ts'
+import type { TaskDetail, TaskPlaybook, TaskSummary } from '../connector/dto.ts'
 import type { BindingView, LocalChoices } from '../binding/service.ts'
 
-export type { BindingView, ConnectionView, LocalChoices, TaskDetail, TaskSummary }
+export type { BindingView, ConnectionView, LocalChoices, TaskDetail, TaskPlaybook, TaskSummary }
 
 export type TaskListPage = {
   tasks: TaskSummary[]

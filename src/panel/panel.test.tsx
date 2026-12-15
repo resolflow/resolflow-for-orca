@@ -26,7 +26,7 @@ const connected = (id = 'p1', name = 'Demo Project'): Result<ConnectionView> => 
 const detail: Result<TaskView> = {
   ok: true,
   data: {
-    task: { ...task('t1', UNTRUSTED), description: 'Line 1 <img src=x onerror=alert(1)>', milestone: 'M1', updatedAt: null, blockedBy: [], blocks: [] },
+    task: { ...task('t1', UNTRUSTED), playbook: null, description: 'Line 1 <img src=x onerror=alert(1)>', milestone: 'M1', updatedAt: null, blockedBy: [], blocks: [] },
     link: 'https://app.resolflow.ai/dashboard',
     deepLink: false,
     projectName: 'Demo Project',
@@ -379,5 +379,56 @@ test('agent: an ended session offers resume and a new start; unknown start asks 
   await view.press({ testId: TASK1 })
   assert.ok(view.find({ text: 'Orca did not confirm whether the agent started. Check again before starting another one.' }))
   assert.equal(view.find({ text: 'Start Claude Code' }), null)
+  await view.unmount()
+})
+
+test('playbook: Cloud stage, gate and evidence are shown read-only; a return shows its reason', async () => {
+  const withPlaybook = (state: string, returnedReason: string | null): Result<TaskView> =>
+    detail.ok
+      ? {
+          ok: true,
+          data: {
+            ...detail.data,
+            task: {
+              ...detail.data.task,
+              id: TASK1,
+              playbook: {
+                name: 'Tính năng',
+                state,
+                stage: { number: 1, of: 5, name: 'Spec', performer: 'coder', gate: 'member', instructions: 'Write a short spec.', requiredEvidence: ['note'], missingEvidence: ['note'] },
+                stages: [{ name: 'Spec', current: true }, { name: 'Làm', current: false }],
+                returnedReason,
+                lastDecision: null,
+                delegatedTo: null
+              }
+            }
+          }
+        }
+      : detail
+  let answer = withPlaybook('working', null)
+  const host = bindingHost({ 'tasks.get': () => answer, 'binding.get': () => unbound() })
+  const view = await mount(panel, { host })
+  await view.press({ testId: TASK1 })
+  assert.ok(view.find({ text: 'Playbook: Tính năng' }))
+  assert.ok(view.find({ text: 'In progress' }))
+  assert.ok(text(view).includes('1/5 · Spec'))
+  assert.ok(text(view).includes('A project member approves'))
+  assert.ok(view.find({ text: '1. Spec ←' }))
+  for (const forbidden of ['Approve', 'Advance', 'Submit for review']) assert.equal(view.find({ text: forbidden }), null, forbidden)
+
+  answer = withPlaybook('returned', '<b>Add tests</b> $(rm -rf ~)')
+  await view.press({ text: 'Refresh' })
+  assert.ok(view.find({ text: 'Returned' }))
+  assert.ok(view.find({ text: 'Sent back by a reviewer' }))
+  assert.ok(view.find({ text: '<b>Add tests</b> $(rm -rf ~)' }))
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('playbook: a task without one says so', async () => {
+  const host = bindingHost({ 'binding.get': () => unbound() })
+  const view = await mount(panel, { host })
+  await view.press({ testId: TASK1 })
+  assert.ok(view.find({ text: 'Playbook: none. Resolflow says this task follows no playbook.' }))
   await view.unmount()
 })
