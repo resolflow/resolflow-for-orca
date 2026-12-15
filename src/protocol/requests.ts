@@ -5,8 +5,9 @@ import type { Result } from '../shared/result.ts'
 import type { HostCapabilities } from '../host/capabilities.ts'
 import type { ConnectionView } from '../worker/connection.ts'
 import type { TaskDetail, TaskSummary } from '../connector/dto.ts'
+import type { BindingView, LocalChoices } from '../binding/service.ts'
 
-export type { ConnectionView, TaskDetail, TaskSummary }
+export type { BindingView, ConnectionView, LocalChoices, TaskDetail, TaskSummary }
 
 export type TaskListPage = {
   tasks: TaskSummary[]
@@ -41,7 +42,15 @@ export const REQUEST_NAMES = [
   'tasks.get',
   'connection.status',
   'connection.connect',
-  'connection.disconnect'
+  'connection.disconnect',
+  'workspaces.choices',
+  'binding.get',
+  'binding.link',
+  'binding.create',
+  'binding.reconcile',
+  'binding.dismiss',
+  'binding.open',
+  'binding.unlink'
 ] as const
 export type RequestName = (typeof REQUEST_NAMES)[number]
 
@@ -63,5 +72,21 @@ declare module 'orca' {
     'connection.connect': { input: { token: string; remember: boolean }; output: Result<ConnectionView> }
     /** Forgets the token and connection metadata. */
     'connection.disconnect': { output: Result<ConnectionView> }
+    /** Local Orca projects and workspaces (this computer only, no paths) for the binding picker. */
+    'workspaces.choices': { output: Result<LocalChoices> }
+    /** The task's local workspace link and any unfinished worktree creation. */
+    'binding.get': { input: { taskId: string }; output: Result<BindingView> }
+    /** Links an existing local workspace the person picked to the task. */
+    'binding.link': { input: { taskId: string; workspaceId: string }; output: Result<BindingView> }
+    /** Creates a Git worktree in a local project under an approved name and links it. */
+    'binding.create': { input: { taskId: string; projectId: string; name: string }; output: Result<BindingView> }
+    /** Settles a creation whose outcome is unknown, without creating anything. */
+    'binding.reconcile': { input: { taskId: string }; output: Result<BindingView> }
+    /** Forgets a failed creation receipt. */
+    'binding.dismiss': { input: { taskId: string }; output: Result<BindingView> }
+    /** Shows the linked workspace in Orca. */
+    'binding.open': { input: { taskId: string }; output: Result<BindingView> }
+    /** Forgets the link; the workspace stays. */
+    'binding.unlink': { input: { taskId: string }; output: Result<BindingView> }
   }
 }

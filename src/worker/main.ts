@@ -3,8 +3,11 @@
 // file when it loads (no build step). It may be stopped at any time, so state that must survive
 // lives in orca.storage / orca.secrets, never only in memory (except a session-only token).
 import type { OrcaWorkerApi } from 'orca/worker'
+import { createBindingService } from '../binding/service.ts'
+import { createBindingStore } from '../binding/store.ts'
 import { createCloudClient } from '../connector/client.ts'
 import { detectCapabilities, type HostProbe } from '../host/capabilities.ts'
+import { createWorkspaceHost, type HostCall } from '../host/workspaces.ts'
 import { createCredentialVault } from '../security/credentials.ts'
 import { createConnectionManager } from './connection.ts'
 import { createHandlers, PLUGIN_VERSION } from './handlers.ts'
@@ -30,7 +33,16 @@ export default function activate(orca: OrcaWorkerApi): void {
     storage: orca.storage,
     createClient: (token) => createCloudClient({ token, userAgent: `resolflow-for-orca/${PLUGIN_VERSION}` })
   })
-  const handlers = createHandlers({ probe, connection, tasks: createTaskReader(connection) })
+  const tasks = createTaskReader(connection)
+  const hostCall = ((method, params, options) =>
+    (orca.host.call as (m: string, p: unknown, o?: unknown) => Promise<unknown>)(method, params, options)) as HostCall
+  const binding = createBindingService({
+    store: createBindingStore(orca.storage),
+    host: createWorkspaceHost(hostCall),
+    connection,
+    tasks
+  })
+  const handlers = createHandlers({ probe, connection, tasks, binding })
   registration = registerHandlers(orca.panels as unknown as PanelBridge, handlers, (message) => orca.log(message))
 }
 

@@ -2,7 +2,7 @@
 // Mounts the panel with Orca's runtime and checks (`orca plugin test .`).
 import { assert, mockHost, mount, test } from 'orca/testing'
 import type { HostCapabilities } from '../host/capabilities.ts'
-import type { AppStatus, ConnectionView, TaskListPage, TaskSummary, TaskView } from '../protocol/requests.ts'
+import type { AppStatus, BindingView, ConnectionView, LocalChoices, TaskListPage, TaskSummary, TaskView } from '../protocol/requests.ts'
 import type { Result } from '../shared/result.ts'
 import * as panel from './panel.tsx'
 
@@ -35,6 +35,44 @@ const detail: Result<TaskView> = {
   }
 }
 const text = (view: { tree(): unknown }) => JSON.stringify(view.tree())
+const TASK1 = '3aceebe2-73e5-4831-b832-e9aca4e7aa99'
+const detailOf = (id: string): Result<TaskView> => (detail.ok ? { ok: true, data: { ...detail.data, task: { ...detail.data.task, id } } } : detail)
+const unbound = (taskId = TASK1): Result<BindingView> => ({ ok: true, data: { taskId, binding: null, operation: null } })
+const linked = (taskId = TASK1, state: 'linked' | 'missing' = 'linked'): Result<BindingView> => ({
+  ok: true,
+  data: {
+    taskId,
+    binding: { workspaceId: 'ws-1', name: 'rf-3aceebe2', branch: 'rf-3aceebe2', projectName: 'orca-test-repo', origin: 'plugin', state, linkedAt: '' },
+    operation: null
+  }
+})
+const choices: Result<LocalChoices> = {
+  ok: true,
+  data: {
+    projects: [
+      { id: 'repo:git1', name: 'orca-test-repo', kind: 'git' },
+      { id: 'repo:fold', name: '~', kind: 'folder' }
+    ],
+    workspaces: [
+      { id: 'ws-main', name: 'main', kind: 'worktree', projectId: 'repo:git1', projectName: 'orca-test-repo', branch: 'main', boundTaskId: null },
+      { id: 'ws-taken', name: 'other', kind: 'worktree', projectId: 'repo:git1', projectName: 'orca-test-repo', branch: 'other', boundTaskId: 'zzz' }
+    ],
+    excluded: 2,
+    truncated: false
+  }
+}
+function bindingHost(extra: Record<string, (input: unknown) => unknown>) {
+  return mockHost({
+    requests: {
+      'app.status': () => status(),
+      'connection.status': () => connected(),
+      'tasks.list': () => page([task(TASK1, 'First')]),
+      'tasks.get': () => detailOf(TASK1),
+      'workspaces.choices': () => choices,
+      ...extra
+    }
+  })
+}
 
 test('disconnected: connect form, no task list, no sample data', async () => {
   const host = mockHost({ requests: { 'app.status': () => status(), 'connection.status': () => disconnected } })
@@ -94,7 +132,7 @@ test('opening a task shows its detail as text and returns to the list', async ()
   assert.ok(view.find({ text: 'Line 1 <img src=x onerror=alert(1)>' }))
   assert.ok(view.find({ text: 'Open Resolflow' }))
   assert.ok(view.find({ text: 'Opens your Resolflow dashboard. Choose “Demo Project” in the project menu at the top to find this task.' }))
-  assert.ok(view.find({ text: 'Read-only view. Changes happen in Resolflow or through your agent.' }))
+  assert.ok(view.find({ text: 'Cloud data is read-only here. Task changes happen in Resolflow or through your agent.' }))
   await view.press({ text: '← Tasks' })
   assert.equal(view.find({ text: 'Open Resolflow' }), null)
   assert.ok(text(view).includes('Status: open'))
@@ -196,5 +234,97 @@ test('disconnect clears the tasks of the previous project', async () => {
   await view.press({ text: 'Disconnect' })
   assert.ok(view.find({ text: 'Not connected' }))
   assert.ok(!text(view).includes('Private task of A'))
+  await view.unmount()
+})
+
+test('workspace: unlinked task offers link and new worktree; link picks a local workspace', async () => {
+  const sent: unknown[] = []
+  const host = bindingHost({
+    'binding.get': () => unbound(),
+    'binding.link': (input) => {
+      sent.push(input)
+      return linked()
+    }
+  })
+  const view = await mount(panel, { host })
+  await view.press({ testId: TASK1 })
+  assert.ok(view.find({ text: 'Not linked to a workspace on this computer.' }))
+  await view.press({ text: 'Link existing' })
+  assert.ok(view.find({ text: '2 remote, SSH or WSL items are not shown: only this computer is supported.' }))
+  await view.select({ label: 'Workspace on this computer' }, 'ws-main')
+  await view.press({ text: 'Link' })
+  assert.deepEqual(sent, [{ taskId: TASK1, workspaceId: 'ws-main' }])
+  assert.ok(view.find({ text: 'Open in Orca' }))
+  assert.ok(text(view).includes('orca-test-repo'))
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('workspace: new worktree needs a review step, then one confirmed create', async () => {
+  const sent: unknown[] = []
+  const host = bindingHost({
+    'binding.get': () => unbound(),
+    'binding.create': (input) => {
+      sent.push(input)
+      return linked()
+    }
+  })
+  const view = await mount(panel, { host })
+  await view.press({ testId: TASK1 })
+  await view.press({ text: 'New worktree' })
+  assert.equal(view.valueOf({ label: 'Worktree name' }), 'rf-3aceebe2')
+  await view.select({ label: 'Git project on this computer' }, 'repo:git1')
+  await view.press({ text: 'Review' })
+  assert.equal(sent.length, 0, 'review does not create')
+  assert.ok(view.find({ text: 'Orca will create the branch and worktree “rf-3aceebe2” in “orca-test-repo” and link it to this task.' }))
+  assert.ok(view.find({ text: 'Orca runs this project’s setup script as its settings say. No agent is started.' }))
+  await view.press({ text: 'Create worktree' })
+  assert.deepEqual(sent, [{ taskId: TASK1, projectId: 'repo:git1', name: 'rf-3aceebe2' }])
+  assert.ok(view.find({ text: 'Open in Orca' }))
+  await view.unmount()
+})
+
+test('workspace: an unsafe name blocks review', async () => {
+  const host = bindingHost({ 'binding.get': () => unbound() })
+  const view = await mount(panel, { host })
+  await view.press({ testId: TASK1 })
+  await view.press({ text: 'New worktree' })
+  await view.select({ label: 'Git project on this computer' }, 'repo:git1')
+  await view.type({ label: 'Worktree name' }, 'x; rm -rf ~', { replace: true })
+  await assert.rejects(view.press({ text: 'Review' }), /disabled/)
+  assert.equal(view.find({ text: 'Create worktree' }), null)
+  await view.type({ label: 'Worktree name' }, 'rf-ok', { replace: true })
+  await view.press({ text: 'Review' })
+  assert.ok(view.find({ text: 'Create worktree' }))
+  await view.unmount()
+})
+
+test('workspace: unknown creation asks to check again; missing workspace offers recovery', async () => {
+  let answer: Result<BindingView> = {
+    ok: true,
+    data: { taskId: TASK1, binding: null, operation: { phase: 'unknown', name: 'rf-3aceebe2', startedAt: '' } }
+  }
+  const host = bindingHost({ 'binding.get': () => answer, 'binding.reconcile': () => linked(TASK1, 'missing') })
+  const view = await mount(panel, { host })
+  await view.press({ testId: TASK1 })
+  assert.ok(view.find({ text: 'Orca did not confirm whether the worktree “rf-3aceebe2” was created. Check again before trying anything else.' }))
+  assert.equal(view.find({ text: 'New worktree' }), null)
+  await view.press({ text: 'Check again' })
+  assert.ok(view.find({ text: 'The linked workspace is no longer in Orca. Nothing was recreated. Link another workspace or unlink.' }))
+  assert.ok(view.find({ text: 'Link another' }))
+  assert.equal(view.find({ text: 'Open in Orca' }), null)
+  answer = unbound()
+  await view.unmount()
+})
+
+test('workspace: a refused action shows its reason, not a success', async () => {
+  const host = bindingHost({
+    'binding.get': () => linked(),
+    'binding.open': () => ({ ok: false, error: { code: 'capability_denied', message: 'Orca could not run workspace.open' } })
+  })
+  const view = await mount(panel, { host })
+  await view.press({ testId: TASK1 })
+  await view.press({ text: 'Open in Orca' })
+  assert.ok(view.find({ text: 'Orca could not run workspace.open' }))
   await view.unmount()
 })
