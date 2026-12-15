@@ -23,6 +23,7 @@ import type { TaskListPage, TaskSummary, TaskView } from '../protocol/requests.t
 import { isTrustedLink } from '../security/links.ts'
 import type { ErrorCode } from '../shared/result.ts'
 import { errorText, strings } from './strings.ts'
+import { loadBinding, resetBinding, WorkspaceSection } from './workspace-view.tsx'
 
 type Load<T> = { state: 'idle' } | { state: 'loading' } | { state: 'ready'; value: T } | { state: 'error'; code: ErrorCode }
 
@@ -42,6 +43,7 @@ export function resetTasks(): void {
   set(selectedTask, null)
   set(taskDetail, { state: 'idle' })
   set(loadingMore, false)
+  resetBinding()
 }
 
 /** `quiet` keeps the current list on screen while it reloads (background refresh). */
@@ -92,6 +94,7 @@ export async function loadMore(): Promise<void> {
 
 export async function openTask(id: string, refresh = false): Promise<void> {
   const run = ++detailRun
+  void loadBinding(id)
   set(selectedTask, id)
   set(taskDetail, { state: 'loading' })
   try {
@@ -128,6 +131,7 @@ function closeTask(): void {
   detailRun += 1
   set(selectedTask, null)
   set(taskDetail, { state: 'idle' })
+  resetBinding()
 }
 
 function openInResolflow(link: string): void {
@@ -251,6 +255,7 @@ function TaskDetailBody({ view }: { view: TaskView }) {
       <Text muted size="xs">
         {strings.readOnlyHint}
       </Text>
+      <WorkspaceSection taskId={task.id} />
     </Stack>
   )
 }

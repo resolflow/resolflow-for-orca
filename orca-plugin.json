@@ -35,6 +35,15 @@
     },
     {
       "kind": "secrets:own"
+    },
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    },
+    {
+      "kind": "workspace:create"
     }
   ]
 }
