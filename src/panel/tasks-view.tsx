@@ -23,6 +23,7 @@ import type { TaskListPage, TaskSummary, TaskView } from '../protocol/requests.t
 import { isTrustedLink } from '../security/links.ts'
 import type { ErrorCode } from '../shared/result.ts'
 import { errorText, strings } from './strings.ts'
+import { PlaybookSection } from './playbook-view.tsx'
 import { loadBinding, localStatusIsLive, refreshBindingQuietly, resetBinding, WorkspaceSection } from './workspace-view.tsx'
 
 type Load<T> = { state: 'idle' } | { state: 'loading' } | { state: 'ready'; value: T } | { state: 'error'; code: ErrorCode }
@@ -239,6 +240,7 @@ function TaskDetailBody({ view }: { view: TaskView }) {
         {task.priority ? <Badge tone="neutral">{strings.priority(task.priority)}</Badge> : null}
         {task.type ? <Badge tone="neutral">{task.type}</Badge> : null}
       </Row>
+      <PlaybookSection playbook={task.playbook} fetchedAt={view.fetchedAt} />
       <KeyValue
         items={[
           { label: strings.field.todos, value: progress(task) ?? strings.unavailable },

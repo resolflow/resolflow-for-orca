@@ -49,6 +49,29 @@ export const strings = {
   openInResolflow: 'Open Resolflow',
   readOnlyHint: 'Cloud data is read-only here. Task changes happen in Resolflow or through your agent.',
   cancel: 'Cancel',
+  playbook: {
+    none: 'Playbook: none. Resolflow says this task follows no playbook.',
+    title: (name: string) => `Playbook: ${name}`,
+    state: (state: string) =>
+      ({ working: 'In progress', awaiting_review: 'Awaiting review', in_review: 'In review', returned: 'Returned', approved: 'Approved', done: 'Done' } as Record<string, string>)[state] ?? state,
+    position: (n: number, of: number) => `${n}/${of}`,
+    stage: 'Stage',
+    performer: 'Done by',
+    gate: 'To move on',
+    gateText: (gate: string | null) =>
+      gate === null
+        ? 'No approval needed'
+        : (({ member: 'A project member approves', owner: 'The project owner approves', lead: 'A lead approves', admin: 'An admin approves' } as Record<string, string>)[gate] ?? `Approval: ${gate}`),
+    required: 'Evidence required',
+    missing: 'Evidence missing',
+    nothingMissing: 'Nothing missing',
+    lastDecision: 'Last decision',
+    delegatedTo: 'Delegated to',
+    returned: 'Sent back by a reviewer',
+    noStage: 'Resolflow did not report a current stage.',
+    instructions: 'Stage instructions (from Resolflow)',
+    readOnly: (time: string) => `As Resolflow reported at ${time}. Hand-ins, reviews and approvals happen in Resolflow; Refresh to update.`
+  },
   agent: {
     localStatus: 'Local session status',
     agent: 'Agent',

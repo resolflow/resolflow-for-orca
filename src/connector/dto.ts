@@ -34,7 +34,39 @@ export type TaskSummary = {
   dueDate: string | null
 }
 
+/**
+ * The task's delivery playbook exactly as Cloud reports it (`get_task_by_id` → `playbook`).
+ * Read-only: the plugin never derives an approval or a next stage from it. Unknown values stay
+ * as Cloud sent them (after validation) so a new state still shows instead of being guessed.
+ */
+export type TaskPlaybook = {
+  name: string
+  /** Cloud's playbook state, e.g. `working`; shown as is. */
+  state: string
+  stage: {
+    number: number | null
+    of: number | null
+    name: string
+    /** Role that performs the stage, e.g. `coder`. */
+    performer: string | null
+    /** Who must approve before the next stage, e.g. `member`; null when no gate. */
+    gate: string | null
+    instructions: string | null
+    requiredEvidence: string[]
+    missingEvidence: string[]
+  } | null
+  /** Stage names in order; `current` marks the stage Cloud points at. */
+  stages: { name: string; current: boolean }[]
+  /** Why a reviewer sent the stage back (Cloud text). */
+  returnedReason: string | null
+  /** The last review decision, as text, when Cloud gives one. */
+  lastDecision: string | null
+  delegatedTo: string | null
+}
+
 export type TaskDetail = TaskSummary & {
+  /** null: Cloud says this task follows no playbook. */
+  playbook: TaskPlaybook | null
   description: string | null
   milestone: string | null
   updatedAt: string | null
@@ -111,8 +143,61 @@ function links(value: unknown): TaskDetail['blockedBy'] {
 }
 
 /** `get_task_by_id` → detail. The task must belong to `projectId`, the connected project. */
+function words(value: unknown, max = 20): string[] {
+  return Array.isArray(value) ? value.slice(0, max).map((v) => text(v, 60)).filter((v): v is string => !!v) : []
+}
+
+/** A decision or person may come as a string or a small object; keep readable text only. */
+function describeValue(value: unknown): string | null {
+  if (typeof value === 'string') return text(value, 300)
+  if (!value || typeof value !== 'object') return null
+  const v = value as Record<string, unknown>
+  const parts = ['decision', 'action', 'name', 'by', 'reason', 'at']
+    .map((k) => text(v[k], 200))
+    .filter((p): p is string => !!p)
+  return parts.length ? parts.join(' · ').slice(0, 300) : null
+}
+
+export function parsePlaybook(value: unknown): TaskPlaybook | null {
+  const p = value as Record<string, unknown> | null
+  if (!p || typeof p !== 'object') return null
+  const name = text(p.playbook, 120) ?? text(p.name, 120)
+  const state = text(p.state, 40)
+  if (!name || !state) return null
+  const s = p.stage as Record<string, unknown> | null | undefined
+  const stage = s && typeof s === 'object' && text(s.name, 120)
+    ? {
+        number: count(s.number),
+        of: count(s.of),
+        name: text(s.name, 120) as string,
+        performer: text(s.performer, 40),
+        gate: text(s.gate, 40),
+        instructions: longText(s.instructions, 2_000),
+        requiredEvidence: words(s.required_evidence),
+        missingEvidence: words(s.missing_evidence)
+      }
+    : null
+  // Cloud sends "1. Spec ←": strip the numbering, read the arrow as the current marker.
+  const stages = (Array.isArray(p.stages) ? p.stages.slice(0, 30) : []).flatMap((raw) => {
+    const label = text(raw, 140)
+    if (!label) return []
+    const current = /←\s*$/.test(label)
+    const name = label.replace(/←\s*$/, '').replace(/^\d+\.\s*/, '').trim()
+    return name ? [{ name, current }] : []
+  })
+  return {
+    name,
+    state,
+    stage,
+    stages,
+    returnedReason: longText(p.returned_reason, 2_000),
+    lastDecision: describeValue(p.last_decision),
+    delegatedTo: describeValue(p.delegated_to)
+  }
+}
+
 export function parseTaskDetail(answer: unknown, projectId: string): TaskDetail {
-  const a = answer as { task?: Record<string, unknown>; todo_progress?: { total?: unknown; done?: unknown } } | null
+  const a = answer as { task?: Record<string, unknown>; todo_progress?: { total?: unknown; done?: unknown }; playbook?: unknown } | null
   const base = summary(a?.task)
   const project = a?.task?.project as { id?: unknown } | undefined
   if (!a?.task || !base) throw new CloudError('not_found', 'That task is not available')
@@ -122,6 +207,7 @@ export function parseTaskDetail(answer: unknown, projectId: string): TaskDetail 
     ...base,
     todoCount: count(a.todo_progress?.total) ?? count(a.task.todoCount),
     todosDone: count(a.todo_progress?.done) ?? base.todosDone,
+    playbook: parsePlaybook(a.playbook),
     description: longText(a.task.description, MAX_DESCRIPTION),
     milestone: text(milestone?.name, 120),
     updatedAt: date(a.task.updatedAt),
