@@ -2,7 +2,7 @@
 // ORCA-005: task ↔ workspace binding, worktree creation, receipts and reconciliation (T10–T15).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createBindingService, matchesCreated, type BindingDeps } from '../../src/binding/service.ts'
+import { bindingErrorCode, createBindingService, matchesCreated, type BindingDeps } from '../../src/binding/service.ts'
 import { BINDINGS_KEY, createBindingStore, readStoreData, StoreVersionError } from '../../src/binding/store.ts'
 import { createAgentHost, taskPrompt } from '../../src/host/agents.ts'
 import { createWorkspaceHost, isLocalRow, workspaceKey as K, type HostCall } from '../../src/host/workspaces.ts'
@@ -331,6 +331,8 @@ test('matchesCreated: by name or branch within the same project only', () => {
   assert.ok(matchesCreated(w, 'repo:git1', 'rf-1'))
   assert.ok(!matchesCreated(w, 'repo:other', 'rf-1'))
   assert.ok(!matchesCreated({ ...w, kind: 'folder' }, 'repo:git1', 'rf-1'))
+  assert.ok(!matchesCreated({ ...w, branch: 'feature/x/rf-1' }, 'repo:git1', 'rf-1'), 'one prefix segment only')
+  assert.ok(!matchesCreated({ ...w, branch: 'feature/rf-10' }, 'repo:git1', 'rf-1'))
 })
 
 test('folder workspaces whose Orca id holds a path: the path never reaches the panel or storage', async () => {
@@ -479,9 +481,11 @@ test('agent access not granted: local status is unknown with the reason, nothing
   }
   const { service } = harness({ ...orca, host: denied })
   await service.link(TASK, await K('ws-main'))
-  const view = await service.launch(TASK, 'claude', true)
-  assert.equal(view.local.state, 'unknown')
-  assert.equal(view.local.reason, 'capability_denied')
+  // Without agent:read the plugin cannot tell a new terminal from an existing one: refuse to launch.
+  await assert.rejects(service.launch(TASK, 'claude', true), (e: unknown) => bindingErrorCode(e) === 'capability_denied')
+  assert.equal(orca.calls.filter((c) => c.method === 'agent.launch').length, 0)
+  const view = await service.view(TASK)
+  assert.equal(view.local.state, 'idle')
 })
 
 test('launch grace applies only until Orca first lists the terminal', async () => {
@@ -500,4 +504,69 @@ test('launch grace applies only until Orca first lists the terminal', async () =
   assert.equal(ended.local.state, 'ended', 'seen once, then gone: ended even inside 60 s')
   assert.equal(ended.local.canResume, true)
   listed = true
+})
+
+test('review F1: a definite create failure never adopts a same-named worktree that shows up', async () => {
+  const orca = fakeOrca({
+    create: (params) => {
+      orca.workspaces.push({ id: 'ws-user', kind: 'worktree', name: params.name, projectId: params.projectId, path: '/wt/u', branch: `refs/heads/${params.name}`, hostId: 'local' })
+      throw Object.assign(new Error('exists'), { code: 'conflict' })
+    }
+  })
+  const { service } = harness(orca)
+  const view = await service.create(TASK, 'repo:git1', 'rf-3aceebe2')
+  assert.equal(view.binding, null)
+  assert.equal(view.operation?.phase, 'failed')
+  assert.equal(view.operation?.errorCode, 'conflict')
+})
+
+test('review F1: an unconfirmed create with two candidate worktrees is ambiguous, not adopted', async () => {
+  const orca = fakeOrca({
+    create: (params) => {
+      orca.workspaces.push({ id: 'ws-a', kind: 'worktree', name: params.name, projectId: params.projectId, path: '/wt/a', branch: 'x', hostId: 'local' })
+      orca.workspaces.push({ id: 'ws-b', kind: 'worktree', name: 'other', projectId: params.projectId, path: '/wt/b', branch: `someone/${params.name}`, hostId: 'local' })
+      throw Object.assign(new Error('slow'), { code: 'timeout' })
+    }
+  })
+  const { service } = harness(orca)
+  const view = await service.create(TASK, 'repo:git1', 'rf-3aceebe2')
+  assert.equal(view.binding, null)
+  assert.equal(view.operation?.phase, 'unknown')
+  const settled = await service.reconcile(TASK)
+  assert.equal(settled.binding, null)
+  assert.equal(settled.operation?.errorCode, 'ambiguous')
+})
+
+test('review F6: reconcile never adopts an agent that was already open before the launch', async () => {
+  const orca = fakeOrca({ launch: () => { throw Object.assign(new Error('slow'), { code: 'timeout' }) } })
+  orca.agents.push({ workspaceId: 'ws-main', terminalId: 'term-mine', agent: 'claude', state: 'done', stateStartedAt: Date.parse('2026-12-15T09:00:00Z'), sessionId: 'user-own' })
+  const { service } = harness(orca)
+  await service.link(TASK, await K('ws-main'))
+  await service.launch(TASK, 'claude', true)
+  // The person's own agent changes state after our request: still not ours.
+  orca.agents[0].stateStartedAt = Date.parse('2026-12-15T10:00:02Z')
+  orca.agents[0].state = 'working'
+  const settled = await service.reconcile(TASK)
+  assert.equal(settled.local.canFocus, false)
+  assert.equal(settled.operation?.phase, 'failed')
+})
+
+test('review F3/F4: session writes are compare-and-set and validated; a bad session never costs the link', async () => {
+  const storage = memoryStore()
+  const store = createBindingStore(storage)
+  const binding = { schemaVersion: 1 as const, cloudProjectId: 'p', taskId: 't', hostId: 'local' as const, workspaceKey: `w_${'a'.repeat(32)}`, orcaProjectId: 'o', origin: 'linked' as const, linkedAt: '2026-12-15T10:00:00Z' }
+  await store.saveBinding(binding)
+  const newer = { agent: 'claude' as const, terminalId: 'term-new', startedAt: '2026-12-15T10:05:00Z', via: 'resume' as const }
+  assert.equal(await store.setSession('p', 't', newer), true)
+  // A status read that saw the older session must not overwrite the newer one.
+  const stale = { agent: 'claude' as const, terminalId: 'term-old', startedAt: '2026-12-15T10:00:00Z', via: 'launch' as const }
+  assert.equal(await store.setSession('p', 't', { ...stale, listedAt: 'x' }, stale), false)
+  assert.equal((await store.get('p', 't')).binding?.session?.terminalId, 'term-new')
+  await assert.rejects(store.setSession('p', 't', { ...newer, terminalId: 'bad id; rm -rf' }))
+  // Malformed session on disk (e.g. a future Orca id format): binding kept, session dropped.
+  const raw = structuredClone(storage.data.get(BINDINGS_KEY)) as { bindings: Record<string, { session?: { terminalId: string } }> }
+  Object.values(raw.bindings)[0].session = { terminalId: 'a b' }
+  const data = readStoreData(raw)
+  assert.equal(Object.keys(data.bindings).length, 1)
+  assert.equal(Object.values(data.bindings)[0].session, undefined)
 })

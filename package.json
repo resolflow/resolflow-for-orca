@@ -12,7 +12,8 @@
     "test:unit": "node --test 'tests/unit/*.test.ts'",
     "typecheck": "tsc -p .",
     "manifest:check": "node scripts/check-manifest.mjs",
-    "check": "npm run manifest:check && npm run validate && npm run types && npm run typecheck && npm test"
+    "scan:secrets": "node scripts/scan-secrets.mjs --history",
+    "check": "npm run manifest:check && npm run scan:secrets && npm run validate && npm run types && npm run typecheck && npm test"
   },
   "devDependencies": {
     "@types/node": "20.19.25",

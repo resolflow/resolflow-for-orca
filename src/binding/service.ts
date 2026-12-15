@@ -22,7 +22,7 @@ import { HostError, type LocalWorkspace, type LocalWorkspaces, type WorkspaceHos
 import { isSafeWorktreeName } from '../security/names.ts'
 import type { ConnectionManager } from '../worker/connection.ts'
 import type { TaskReader } from '../worker/tasks.ts'
-import { HOST_LOCAL, StoreVersionError, type Binding, type BindingStore, type OperationPhase, type PendingOperation } from './store.ts'
+import { HOST_LOCAL, OPAQUE, StoreVersionError, type Binding, type BindingStore, type OperationPhase, type PendingOperation } from './store.ts'
 
 export type BindingErrorCode = 'busy' | 'conflict' | 'not_found' | 'invalid_input' | 'disconnected' | 'cancelled' | 'network' | 'unsupported'
 
@@ -97,8 +97,9 @@ export type BindingDeps = {
 /** Does this Orca workspace look like the one created under `name`? */
 export function matchesCreated(workspace: LocalWorkspace, orcaProjectId: string, name: string): boolean {
   if (workspace.kind !== 'worktree' || workspace.projectId !== orcaProjectId) return false
+  // Orca may prefix the branch with the Git user (`resolflow-dev/rf-…`): one segment only.
   const branch = workspace.branch ?? ''
-  return workspace.name === name || branch === name || branch.endsWith(`/${name}`)
+  return workspace.name === name || branch === name || (branch.endsWith(`/${name}`) && branch.indexOf('/') === branch.length - name.length - 1)
 }
 
 export function createBindingService({ store, host, connection, tasks, agents, now = () => new Date(), newId = () => crypto.randomUUID() }: BindingDeps) {
@@ -174,11 +175,12 @@ export function createBindingService({ store, host, connection, tasks, agents, n
       // that Orca has listed this terminal (ends the launch grace period).
       const learned = row.sessionId && row.sessionId !== session.sessionId && /^[A-Za-z0-9_:.-]{1,200}$/.test(row.sessionId)
       if (learned || !session.listedAt) {
-        await store.setSession(projectId, taskId, {
-          ...session,
-          ...(learned ? { sessionId: row.sessionId as string } : {}),
-          listedAt: session.listedAt ?? now().toISOString()
-        })
+        await store.setSession(
+          projectId,
+          taskId,
+          { ...session, ...(learned ? { sessionId: row.sessionId as string } : {}), listedAt: session.listedAt ?? now().toISOString() },
+          session
+        )
       }
       return {
         state: row.state === 'working' ? 'running' : 'waiting',
@@ -193,7 +195,7 @@ export function createBindingService({ store, host, connection, tasks, agents, n
     // Our terminal is gone. A running copy of the same session elsewhere still counts as running.
     const elsewhere = session.sessionId ? rows.find((r) => r.sessionId === session.sessionId && r.terminalId) : undefined
     if (elsewhere?.terminalId) {
-      await store.setSession(projectId, taskId, { ...session, terminalId: elsewhere.terminalId })
+      await store.setSession(projectId, taskId, { ...session, terminalId: elsewhere.terminalId }, session)
       return { state: elsewhere.state === 'working' ? 'running' : 'waiting', agent: session.agent, agentState: elsewhere.state, since: session.startedAt, canLaunch: false, canFocus: true, canResume: false }
     }
     if (!failed && !session.listedAt && now().getTime() - Date.parse(session.startedAt) < LAUNCH_GRACE_MS) {
@@ -344,16 +346,20 @@ export function createBindingService({ store, host, connection, tasks, agents, n
           errorCode = error instanceof HostError ? error.code : 'action_failed'
         }
 
-        // Find the new row as `workspace.list` names it: by returned id, else by approved name.
+        // Find the new row by the returned id. Only when Orca's answer was lost (no definite
+        // failure) fall back to the approved name, and only for a row that was not there before.
         const after = await host.snapshot().catch(() => null)
         const rows = after?.local.workspaces ?? []
-        const found = rows.find((w) => w.key === createdKey) ?? rows.find((w) => matchesCreated(w, orcaProjectId, name)) ?? null
+        const before = new Set(local.workspaces.map((w) => w.key))
+        const definite = !!errorCode && DEFINITE_FAILURE.has(errorCode)
+        const byName = createdKey || definite ? [] : rows.filter((w) => !before.has(w.key) && matchesCreated(w, orcaProjectId, name))
+        const found = (createdKey ? rows.find((w) => w.key === createdKey) : null) ?? (byName.length === 1 ? byName[0] : null)
         if (found) {
           await adopt(projectId, receipt, found)
           return describe(projectId, taskId, after ?? undefined)
         }
-        const phase: OperationPhase = errorCode && DEFINITE_FAILURE.has(errorCode) ? 'failed' : 'unknown'
-        await store.saveOperation({ ...receipt, phase, errorCode: errorCode ?? 'not_listed', updatedAt: now().toISOString() })
+        const phase: OperationPhase = definite ? 'failed' : 'unknown'
+        await store.saveOperation({ ...receipt, phase, errorCode: errorCode ?? (byName.length > 1 ? 'ambiguous' : 'not_listed'), updatedAt: now().toISOString() })
         return describe(projectId, taskId, after ?? undefined)
       })
     },
@@ -373,7 +379,10 @@ export function createBindingService({ store, host, connection, tasks, agents, n
           const orcaId = binding ? snap.orcaIdOf(binding.workspaceKey) : null
           const rows = orcaId ? await agentRows(orcaId) : { error: 'not_found' }
           const since = Date.parse(operation.createdAt) - 5_000
-          const candidates = 'error' in rows ? [] : rows.filter((r) => r.agent === operation.name && r.terminalId && r.stateStartedAt >= since)
+          const known = new Set(operation.knownTerminals ?? [])
+          const candidates = 'error' in rows || !operation.knownTerminals
+            ? []
+            : rows.filter((r) => r.agent === operation.name && r.terminalId && !known.has(r.terminalId) && r.stateStartedAt >= since)
           if (candidates.length === 1 && isSupportedAgent(operation.name)) {
             await store.setSession(projectId, taskId, { agent: operation.name, terminalId: candidates[0].terminalId as string, startedAt: operation.createdAt, via: 'launch' })
           } else {
@@ -381,9 +390,9 @@ export function createBindingService({ store, host, connection, tasks, agents, n
           }
           return describe(projectId, taskId, snap)
         }
-        const found = snap.local.workspaces.find((w) => matchesCreated(w, operation.orcaProjectId, operation.name))
-        if (found) await adopt(projectId, operation, found)
-        else await store.saveOperation({ ...operation, phase: 'failed', errorCode: operation.errorCode ?? 'not_listed', updatedAt: now().toISOString() })
+        const matches = snap.local.workspaces.filter((w) => matchesCreated(w, operation.orcaProjectId, operation.name))
+        if (matches.length === 1) await adopt(projectId, operation, matches[0])
+        else await store.saveOperation({ ...operation, phase: 'failed', errorCode: matches.length > 1 ? 'ambiguous' : operation.errorCode ?? 'not_listed', updatedAt: now().toISOString() })
         return describe(projectId, taskId, snap)
       })
     },
@@ -432,6 +441,10 @@ export function createBindingService({ store, host, connection, tasks, agents, n
         const orcaId = snap.orcaIdOf(view.binding.workspaceKey)
         if (!orcaId) throw new BindingError('not_found', 'Link a workspace on this computer first')
         const prompt = taskPrompt(taskId, projectId)
+        // Terminals already open here are never adopted as this launch by a later check.
+        const existing = await agentRows(orcaId)
+        if ('error' in existing) throw new HostError(existing.error, 'Orca could not list the agents in this workspace')
+        const knownTerminals = existing.flatMap((r) => (r.terminalId && OPAQUE.test(r.terminalId) ? [r.terminalId] : [])).slice(0, 100)
         stillCurrent(generation)
 
         const startedAt = now().toISOString()
@@ -445,7 +458,8 @@ export function createBindingService({ store, host, connection, tasks, agents, n
           name: agent,
           phase: 'executing',
           createdAt: startedAt,
-          updatedAt: startedAt
+          updatedAt: startedAt,
+          knownTerminals
         }
         await store.saveOperation(receipt)
         try {

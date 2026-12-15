@@ -145,3 +145,35 @@ test('withClient refuses to run without a connection', async () => {
   await assert.rejects(manager.withClient((client) => client.callTool('list_tasks')), (e: unknown) => e instanceof CloudError && e.code === 'disconnected')
   assert.equal(cloud.calls.length, 0)
 })
+
+test('review F5: a keyring read error keeps the saved token and connection', async () => {
+  const { secrets, storage, manager, restart } = setup(byToken)
+  await manager.connect(TOKEN_A, true)
+  const realGet = secrets.get
+  secrets.get = async () => { throw new Error('keychain locked') }
+  const later = restart()
+  await assert.rejects(later.status(), (e: unknown) => e instanceof CloudError && e.code === 'unknown' && !String((e as Error).message).includes(TOKEN_A))
+  assert.equal(secrets.data.get(TOKEN_SECRET_KEY), TOKEN_A, 'token not deleted')
+  assert.ok(storage.data.get(CONNECTION_KEY), 'connection kept')
+  secrets.get = realGet
+  assert.equal((await later.status()).state, 'connected')
+})
+
+test('review F7: a verify started during a project switch never wipes the new token', async () => {
+  let release: () => void = () => undefined
+  const gate = new Promise<void>((r) => { release = r })
+  const { secrets, manager } = setup(async (tool, token) => {
+    if (token === TOKEN_B) await gate
+    return byToken(tool, token)
+  })
+  await manager.connect(TOKEN_A, true)
+  const switching = manager.connect(TOKEN_B, true)
+  const verifying = manager.status({ verify: true })
+  release()
+  const switched = await switching
+  assert.equal(switched.state, 'connected')
+  const checked = await verifying
+  assert.equal(checked.state, 'connected')
+  assert.equal(secrets.data.get(TOKEN_SECRET_KEY), TOKEN_B)
+  assert.equal((await manager.status()).state, 'connected')
+})

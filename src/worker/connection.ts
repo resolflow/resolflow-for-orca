@@ -6,7 +6,7 @@
 // discarded when it finishes, so a slow answer for a previous account never reaches the panel.
 import { CloudError, type CloudClient } from '../connector/client.ts'
 import { parseProjectIdentity, type ProjectIdentity } from '../connector/dto.ts'
-import type { CredentialStorage, CredentialVault } from '../security/credentials.ts'
+import { CredentialUnavailableError, type CredentialStorage, type CredentialVault } from '../security/credentials.ts'
 
 export const CONNECTION_KEY = 'connection.v1'
 
@@ -45,10 +45,14 @@ function readStored(value: unknown): StoredConnection | null {
 export function createConnectionManager({ vault, storage, createClient, now = () => new Date() }: ConnectionDeps) {
   let generation = 0
   let operation: Promise<unknown> = Promise.resolve()
+  /** Connect/disconnect/verify calls queued or running; while > 0 nothing is forgotten on the side. */
+  let changing = 0
 
-  /** Connect and disconnect run one at a time, in order. */
+  /** Connect, disconnect and verify run one at a time, in order. */
   function serialize<T>(work: () => Promise<T>): Promise<T> {
-    const next = operation.then(work, work)
+    changing += 1
+    const run = () => work().finally(() => { changing -= 1 })
+    const next = operation.then(run, run)
     operation = next.catch(() => undefined)
     return next
   }
@@ -63,12 +67,46 @@ export function createConnectionManager({ vault, storage, createClient, now = ()
   async function current(): Promise<{ stored: StoredConnection; token: string } | ConnectionView> {
     const stored = readStored(await storage.get(CONNECTION_KEY))
     if (!stored) return { state: 'disconnected' }
-    const token = await vault.read()
+    let token: string | null
+    try {
+      token = await vault.read()
+    } catch (error) {
+      if (error instanceof CredentialUnavailableError) throw new CloudError('unknown', error.message)
+      throw error
+    }
     if (!token) {
+      // Mid-switch the old record and the new token can briefly disagree: never forget then.
+      if (changing > 0) throw new CloudError('cancelled', 'The connection is changing')
       // Session-only credentials end with the worker; a missing keyring entry also ends it.
       return forget(stored.credential === 'session' ? 'session_ended' : 'credential_missing')
     }
     return { stored, token }
+  }
+
+  async function checkStatus({ verify = false, signal }: { verify?: boolean; signal?: AbortSignal }): Promise<ConnectionView> {
+    const startedAt = generation
+    const found = await current()
+    if (!('stored' in found)) return found
+    const { stored, token } = found
+    const view = { project: stored.project, credential: stored.credential, connectedAt: stored.connectedAt }
+    if (!verify) return { state: 'connected', ...view, verified: false }
+    try {
+      const identity = parseProjectIdentity(await createClient(token).callTool('get_project_context', {}, { signal }))
+      if (startedAt !== generation) throw new CloudError('cancelled', 'The connection changed')
+      if (identity.id !== stored.project.id) return forget('project_changed')
+      if (identity.name !== stored.project.name) {
+        await storage.set(CONNECTION_KEY, { ...stored, project: identity } as never)
+      }
+      return { state: 'connected', ...view, project: identity, verified: true }
+    } catch (error) {
+      if (error instanceof CloudError && (error.code === 'unauthorized' || error.code === 'forbidden')) {
+        if (startedAt === generation) return forget('revoked')
+      }
+      if (error instanceof CloudError && (error.code === 'network' || error.code === 'timeout' || error.code === 'rate_limited')) {
+        return { state: 'offline', ...view }
+      }
+      throw error
+    }
   }
 
   return {
@@ -76,30 +114,9 @@ export function createConnectionManager({ vault, storage, createClient, now = ()
       return generation
     },
 
-    async status({ verify = false, signal }: { verify?: boolean; signal?: AbortSignal } = {}): Promise<ConnectionView> {
-      const startedAt = generation
-      const found = await current()
-      if (!('stored' in found)) return found
-      const { stored, token } = found
-      const view = { project: stored.project, credential: stored.credential, connectedAt: stored.connectedAt }
-      if (!verify) return { state: 'connected', ...view, verified: false }
-      try {
-        const identity = parseProjectIdentity(await createClient(token).callTool('get_project_context', {}, { signal }))
-        if (startedAt !== generation) throw new CloudError('cancelled', 'The connection changed')
-        if (identity.id !== stored.project.id) return forget('project_changed')
-        if (identity.name !== stored.project.name) {
-          await storage.set(CONNECTION_KEY, { ...stored, project: identity } as never)
-        }
-        return { state: 'connected', ...view, project: identity, verified: true }
-      } catch (error) {
-        if (error instanceof CloudError && (error.code === 'unauthorized' || error.code === 'forbidden')) {
-          if (startedAt === generation) return forget('revoked')
-        }
-        if (error instanceof CloudError && (error.code === 'network' || error.code === 'timeout' || error.code === 'rate_limited')) {
-          return { state: 'offline', ...view }
-        }
-        throw error
-      }
+    status(options: { verify?: boolean; signal?: AbortSignal } = {}): Promise<ConnectionView> {
+      // A verify can end the connection, so it queues behind a connect in progress.
+      return options.verify ? serialize(() => checkStatus(options)) : checkStatus(options)
     },
 
     connect(token: string, remember: boolean, signal?: AbortSignal): Promise<ConnectionView> {
