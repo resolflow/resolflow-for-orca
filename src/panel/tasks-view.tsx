@@ -23,7 +23,7 @@ import type { TaskListPage, TaskSummary, TaskView } from '../protocol/requests.t
 import { isTrustedLink } from '../security/links.ts'
 import type { ErrorCode } from '../shared/result.ts'
 import { errorText, strings } from './strings.ts'
-import { loadBinding, resetBinding, WorkspaceSection } from './workspace-view.tsx'
+import { loadBinding, localStatusIsLive, refreshBindingQuietly, resetBinding, WorkspaceSection } from './workspace-view.tsx'
 
 type Load<T> = { state: 'idle' } | { state: 'loading' } | { state: 'ready'; value: T } | { state: 'error'; code: ErrorCode }
 
@@ -116,8 +116,13 @@ const TICK_MS = 5_000
  */
 export function startAutoRefresh(visible: () => boolean, now: () => number = Date.now): () => void {
   let wasVisible = visible()
+  let ticks = 0
   const timer = setInterval(() => {
     const isVisible = visible()
+    ticks += 1
+    // While an agent of the open task starts or runs, follow its local status every 10 s.
+    const open = read(selectedTask)
+    if (isVisible && open && ticks % 2 === 0 && localStatusIsLive()) void refreshBindingQuietly(open)
     const page = read(taskPage)
     const becameVisible = isVisible && !wasVisible
     wasVisible = isVisible
@@ -226,7 +231,10 @@ function TaskDetailBody({ view }: { view: TaskView }) {
     <Stack gap="sm">
       {view.stale ? <Stale fetchedAt={view.fetchedAt} /> : null}
       <Text weight="semibold">{task.title}</Text>
-      <Row gap="sm" wrap>
+      <Row gap="sm" wrap align="center">
+        <Text muted size="xs">
+          {strings.cloudStatus}
+        </Text>
         <Badge tone="neutral">{task.status}</Badge>
         {task.priority ? <Badge tone="neutral">{strings.priority(task.priority)}</Badge> : null}
         {task.type ? <Badge tone="neutral">{task.type}</Badge> : null}
@@ -255,7 +263,7 @@ function TaskDetailBody({ view }: { view: TaskView }) {
       <Text muted size="xs">
         {strings.readOnlyHint}
       </Text>
-      <WorkspaceSection taskId={task.id} />
+      <WorkspaceSection taskId={task.id} projectId={view.projectId} projectName={view.projectName} />
     </Stack>
   )
 }

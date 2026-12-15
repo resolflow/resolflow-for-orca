@@ -120,6 +120,14 @@ export function createHandlers({ probe, connection, tasks, binding }: HandlerDep
     'binding.reconcile': async (input): Promise<Result<BindingView>> => bindingResult(() => binding.reconcile(taskIdOf(input).taskId)),
     'binding.dismiss': async (input): Promise<Result<BindingView>> => bindingResult(() => binding.dismiss(taskIdOf(input).taskId)),
     'binding.open': async (input): Promise<Result<BindingView>> => bindingResult(() => binding.open(taskIdOf(input).taskId)),
-    'binding.unlink': async (input): Promise<Result<BindingView>> => bindingResult(() => binding.unlink(taskIdOf(input).taskId))
+    'binding.unlink': async (input): Promise<Result<BindingView>> => bindingResult(() => binding.unlink(taskIdOf(input).taskId)),
+
+    'agent.launch': async (input): Promise<Result<BindingView>> => {
+      const { fields, taskId } = taskIdOf(input, ['agent', 'setupConfirmed'])
+      const agent = requiredString(fields.agent, 'agent', { maxLength: 20, pattern: /^[a-z0-9-]+$/ })
+      return bindingResult(() => binding.launch(taskId, agent, flag(fields.setupConfirmed, 'setupConfirmed')))
+    },
+    'agent.focus': async (input): Promise<Result<BindingView>> => bindingResult(() => binding.focus(taskIdOf(input).taskId)),
+    'agent.resume': async (input): Promise<Result<BindingView>> => bindingResult(() => binding.resume(taskIdOf(input).taskId))
   }
 }

@@ -136,8 +136,17 @@ export function createWorkspaceHost(host: HostCall) {
   return {
     /** Local projects and workspaces, for the picker. No Orca ids or paths. */
     async listLocal(signal?: AbortSignal): Promise<LocalWorkspaces> {
+      return (await this.snapshot(signal)).local
+    },
+
+    /**
+     * The same list plus, for the worker only, Orca's id behind each key (agents.list and
+     * agent.launch take Orca's id). Never send `orcaIdOf` results to the panel or storage.
+     */
+    async snapshot(signal?: AbortSignal): Promise<{ local: LocalWorkspaces; orcaIdOf(key: string): string | null }> {
       const { listed, ...rest } = await listAll(signal)
-      return { ...rest, workspaces: listed.map((l) => l.workspace) }
+      const ids = new Map(listed.map((l) => [l.workspace.key, l.orcaId]))
+      return { local: { ...rest, workspaces: listed.map((l) => l.workspace) }, orcaIdOf: (key) => ids.get(key) ?? null }
     },
 
     /** The key `listLocal` gives the workspace Orca created under this id. */

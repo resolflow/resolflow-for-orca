@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createBindingService, matchesCreated, type BindingDeps } from '../../src/binding/service.ts'
 import { BINDINGS_KEY, createBindingStore, readStoreData, StoreVersionError } from '../../src/binding/store.ts'
+import { createAgentHost, taskPrompt } from '../../src/host/agents.ts'
 import { createWorkspaceHost, isLocalRow, workspaceKey as K, type HostCall } from '../../src/host/workspaces.ts'
 import { defaultWorktreeName, isSafeWorktreeName } from '../../src/security/names.ts'
 import { memoryStore } from './helpers.ts'
@@ -15,7 +16,9 @@ const TASK2 = 'd1c96b85-8b6a-4850-aea4-bcb4961f1514'
 type Row = Record<string, unknown>
 
 /** A fake Orca host. `create` decides what workspace.create does. */
-function fakeOrca(options: { create?: (params: Row) => Promise<unknown> | unknown } = {}) {
+function fakeOrca(options: { create?: (params: Row) => Promise<unknown> | unknown; launch?: (params: Row) => Promise<unknown> | unknown } = {}) {
+  const agents: Row[] = []
+  let launchCount = 0
   const projects: Row[] = [
     { id: 'repo:git1', name: 'orca-test-repo', kind: 'git', hostId: 'local', path: '/Users/me/orca-test-repo' },
     { id: 'repo:fold', name: '~', kind: 'folder', hostId: 'local', path: '/Users/me' },
@@ -45,14 +48,31 @@ function fakeOrca(options: { create?: (params: Row) => Promise<unknown> | unknow
       workspaces.push({ id, kind: 'worktree', name: params.name, projectId: params.projectId, path: `/wt/${params.name}`, branch: `refs/heads/${params.name}`, hostId: 'local' })
       return { workspaceId: id }
     }
+    if (method === 'agents.list') {
+      if (!workspaces.some((w) => w.id === params.workspaceId)) throw Object.assign(new Error('no'), { code: 'invalid_params' })
+      return { agents: agents.filter((a) => a.workspaceId === params.workspaceId).map(({ workspaceId: _w, ...a }) => structuredClone(a)) }
+    }
+    if (method === 'agent.launch') {
+      launchCount += 1
+      if (options.launch) return options.launch(params)
+      const terminalId = `term-${launchCount}`
+      agents.push({ workspaceId: params.workspaceId, terminalId, agent: params.agent, state: 'working', stateStartedAt: Date.now(), sessionId: `sess-${launchCount}` })
+      return { terminalId }
+    }
+    if (method === 'agent.resume') {
+      const terminalId = `term-r${launchCount}`
+      agents.push({ workspaceId: params.workspaceId, terminalId, agent: params.agent, state: 'working', stateStartedAt: Date.now(), sessionId: params.sessionId })
+      return { terminalId, started: true }
+    }
+    if (method === 'terminal.focus') return { focused: true }
     throw Object.assign(new Error('unknown'), { code: 'unknown_method' })
   }
-  return { host, calls, workspaces, get createCount() { return createCount } }
+  return { host, calls, workspaces, agents, get createCount() { return createCount }, get launchCount() { return launchCount } }
 }
 
 function harness(orca = fakeOrca(), { connected = true, stale = false } = {}) {
   const storage = memoryStore()
-  const state = { generation: 1, connected, stale, taskExists: true }
+  const state = { generation: 1, connected, stale, taskExists: true, status: 'open' }
   const connection = {
     get generation() { return state.generation },
     async status() {
@@ -64,13 +84,14 @@ function harness(orca = fakeOrca(), { connected = true, stale = false } = {}) {
   const tasks = {
     async get(id: string) {
       if (!state.taskExists) throw Object.assign(new Error('Task not found'), { code: 'not_found' })
-      return { task: { id }, stale: state.stale }
+      return { task: { id, status: state.status }, stale: state.stale }
     }
   } as unknown as BindingDeps['tasks']
   let n = 0
   const service = createBindingService({
     store: createBindingStore(storage),
     host: createWorkspaceHost(orca.host),
+    agents: createAgentHost(orca.host),
     connection,
     tasks,
     now: () => new Date('2026-12-15T10:00:00Z'),
@@ -320,4 +341,142 @@ test('folder workspaces whose Orca id holds a path: the path never reaches the p
   assert.equal(JSON.stringify(storage.data.get(BINDINGS_KEY)).includes('/Users/me'), false)
   await service.open(TASK)
   assert.deepEqual(orca.calls.filter((c) => c.method === 'workspace.open').map((c) => c.params), [{ workspaceId: 'repo:fold::/Users/me' }])
+})
+
+// ---- ORCA-006: agents ----
+
+test('prompt: fixed template with the verified ids only; anything else is refused', () => {
+  const prompt = taskPrompt(TASK, PROJECT)
+  assert.ok(prompt.includes(TASK) && prompt.includes(PROJECT))
+  assert.ok(prompt.includes('get_task_by_id'))
+  assert.throws(() => taskPrompt('x; rm -rf ~', PROJECT))
+  assert.throws(() => taskPrompt(TASK, 'a b'))
+})
+
+test('T16: start Claude Code in the bound workspace with the fixed prompt; status follows Orca', async () => {
+  const { service, orca, storage } = harness()
+  await service.link(TASK, await K('ws-main'))
+  assert.equal((await service.view(TASK)).local.state, 'idle')
+  await assert.rejects(service.launch(TASK, 'claude', false), { code: 'invalid_input' }, 'setup must be confirmed')
+  await assert.rejects(service.launch(TASK, 'cursor', true), { code: 'unsupported' })
+  const view = await service.launch(TASK, 'claude', true)
+  assert.equal(view.local.state, 'running')
+  assert.equal(view.local.canFocus, true)
+  const launch = orca.calls.find((c) => c.method === 'agent.launch')
+  assert.deepEqual(launch?.params, { workspaceId: 'ws-main', agent: 'claude', prompt: taskPrompt(TASK, PROJECT) })
+  // The agent's own session id is learned and stored for a later resume; no task text stored.
+  const stored = JSON.stringify(storage.data.get(BINDINGS_KEY))
+  assert.ok(stored.includes('sess-1') && stored.includes('term-1'))
+  assert.equal(stored.includes('Work on Resolflow'), false)
+  orca.agents[0].state = 'blocked'
+  assert.equal((await service.view(TASK)).local.state, 'waiting')
+})
+
+test('T18: a running agent is focused, not launched again; a stopped one is resumed by session id', async () => {
+  const { service, orca } = harness()
+  await service.link(TASK, await K('ws-main'))
+  await service.launch(TASK, 'claude', true)
+  await assert.rejects(service.launch(TASK, 'claude', true), { code: 'conflict' })
+  await assert.rejects(service.resume(TASK), { code: 'conflict' })
+  await service.focus(TASK)
+  assert.deepEqual(orca.calls.filter((c) => c.method === 'terminal.focus').map((c) => c.params), [{ terminalId: 'term-1' }])
+  assert.equal(orca.launchCount, 1)
+
+  orca.agents.splice(0)
+  const ended = await service.view(TASK)
+  assert.equal(ended.local.state, 'ended')
+  assert.equal(ended.local.canResume, true)
+  const resumed = await service.resume(TASK)
+  assert.equal(resumed.local.state, 'running')
+  assert.deepEqual(orca.calls.find((c) => c.method === 'agent.resume')?.params, { workspaceId: 'ws-main', agent: 'claude', sessionId: 'sess-1' })
+  assert.equal(orca.launchCount, 1, 'resume is not a fresh launch')
+})
+
+test('T18: no resume without a known session id; a new launch is offered instead', async () => {
+  const orca = fakeOrca({ launch: () => ({ terminalId: 'term-x' }) })
+  const { service } = harness(orca)
+  await service.link(TASK, await K('ws-main'))
+  await service.launch(TASK, 'claude', true)
+  const view = await service.view(TASK)
+  assert.equal(view.local.state, 'ended', 'Orca does not list the terminal')
+  assert.equal(view.local.canResume, false)
+  assert.equal(view.local.canLaunch, true)
+  await assert.rejects(service.resume(TASK), { code: 'not_found' })
+})
+
+test('T12/T18: a double click starts one agent', async () => {
+  let release: () => void = () => undefined
+  const orca = fakeOrca({
+    launch: (params) =>
+      new Promise((resolve) => {
+        release = () => {
+          orca.agents.push({ workspaceId: params.workspaceId, terminalId: 'term-1', agent: 'claude', state: 'working', stateStartedAt: Date.now(), sessionId: null })
+          resolve({ terminalId: 'term-1' })
+        }
+      })
+  })
+  const { service } = harness(orca)
+  await service.link(TASK, await K('ws-main'))
+  const first = service.launch(TASK, 'claude', true)
+  await new Promise((r) => setTimeout(r, 10))
+  await assert.rejects(service.launch(TASK, 'claude', true), { code: 'busy' })
+  release()
+  assert.equal((await first).local.state, 'running')
+  assert.equal(orca.launchCount, 1)
+})
+
+test('T17: closed task, unlinked task or missing workspace refuse to start; no Cloud write exists', async () => {
+  const { service, state, orca } = harness()
+  await assert.rejects(service.launch(TASK, 'claude', true), { code: 'not_found' })
+  await service.link(TASK, await K('ws-main'))
+  state.status = 'done'
+  await assert.rejects(service.launch(TASK, 'claude', true), { code: 'conflict' })
+  state.status = 'open'
+  orca.workspaces.splice(0, 1)
+  await assert.rejects(service.launch(TASK, 'claude', true), { code: 'not_found' })
+  assert.equal(orca.launchCount, 0)
+})
+
+test('T19: the agent ending only changes local status', async () => {
+  const { service, orca } = harness()
+  await service.link(TASK, await K('ws-main'))
+  await service.launch(TASK, 'claude', true)
+  orca.agents[0].state = 'done'
+  const done = await service.view(TASK)
+  assert.equal(done.local.state, 'waiting')
+  assert.equal(done.local.agentState, 'done')
+  orca.agents.splice(0)
+  assert.equal((await service.view(TASK)).local.state, 'ended')
+  assert.ok(orca.calls.every((c) => !['agent.launch'].includes(c.method) || c.params.agent === 'claude'))
+})
+
+test('T13 for agents: an unconfirmed start is checked, adopted only when unambiguous', async () => {
+  const orca = fakeOrca({ launch: () => { throw Object.assign(new Error('slow'), { code: 'timeout' }) } })
+  const { service } = harness(orca)
+  await service.link(TASK, await K('ws-main'))
+  const view = await service.launch(TASK, 'claude', true)
+  assert.equal(view.local.state, 'unknown')
+  assert.equal(view.operation?.kind, 'launch-agent')
+  await assert.rejects(service.launch(TASK, 'claude', true), { code: 'conflict' })
+  orca.agents.push({ workspaceId: 'ws-main', terminalId: 'term-late', agent: 'claude', state: 'working', stateStartedAt: Date.parse('2026-12-15T10:00:01Z'), sessionId: null })
+  // An older agent of the same kind does not count as ours.
+  orca.agents.push({ workspaceId: 'ws-main', terminalId: 'term-old', agent: 'claude', state: 'done', stateStartedAt: Date.parse('2026-12-15T09:00:00Z'), sessionId: null })
+  const settled = await service.reconcile(TASK)
+  assert.equal(settled.local.state, 'running')
+  assert.equal(settled.operation, null)
+  assert.equal(orca.launchCount, 1)
+})
+
+test('agent access not granted: local status is unknown with the reason, nothing breaks', async () => {
+  const orca = fakeOrca()
+  const base = orca.host
+  const denied: HostCall = async (method, params) => {
+    if (method === 'agents.list') throw Object.assign(new Error('no'), { code: 'capability_denied' })
+    return base(method, params)
+  }
+  const { service } = harness({ ...orca, host: denied })
+  await service.link(TASK, await K('ws-main'))
+  const view = await service.launch(TASK, 'claude', true)
+  assert.equal(view.local.state, 'unknown')
+  assert.equal(view.local.reason, 'capability_denied')
 })

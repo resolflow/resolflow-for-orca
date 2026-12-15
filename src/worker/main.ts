@@ -7,6 +7,7 @@ import { createBindingService } from '../binding/service.ts'
 import { createBindingStore } from '../binding/store.ts'
 import { createCloudClient } from '../connector/client.ts'
 import { detectCapabilities, type HostProbe } from '../host/capabilities.ts'
+import { createAgentHost } from '../host/agents.ts'
 import { createWorkspaceHost, type HostCall } from '../host/workspaces.ts'
 import { createCredentialVault } from '../security/credentials.ts'
 import { createConnectionManager } from './connection.ts'
@@ -39,6 +40,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   const binding = createBindingService({
     store: createBindingStore(orca.storage),
     host: createWorkspaceHost(hostCall),
+    agents: createAgentHost(hostCall),
     connection,
     tasks
   })

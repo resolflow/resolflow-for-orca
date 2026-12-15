@@ -44,6 +44,12 @@
     },
     {
       "kind": "workspace:create"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "agent:launch"
     }
   ]
 }

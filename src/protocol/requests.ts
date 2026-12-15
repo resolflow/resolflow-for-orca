@@ -25,6 +25,8 @@ export type TaskView = {
   deepLink: boolean
   /** The connected project's name, for the "choose this project" hint. */
   projectName: string
+  /** The connected project's id (from the verified token). */
+  projectId: string
   fetchedAt: number
   stale: boolean
 }
@@ -50,7 +52,10 @@ export const REQUEST_NAMES = [
   'binding.reconcile',
   'binding.dismiss',
   'binding.open',
-  'binding.unlink'
+  'binding.unlink',
+  'agent.launch',
+  'agent.focus',
+  'agent.resume'
 ] as const
 export type RequestName = (typeof REQUEST_NAMES)[number]
 
@@ -88,5 +93,14 @@ declare module 'orca' {
     'binding.open': { input: { taskId: string }; output: Result<BindingView> }
     /** Forgets the link; the workspace stays. */
     'binding.unlink': { input: { taskId: string }; output: Result<BindingView> }
+    /**
+     * Starts a supported agent in the task's workspace with a fixed prompt holding the task and
+     * project ids only. `setupConfirmed`: the person confirmed the agent's own Resolflow MCP setup.
+     */
+    'agent.launch': { input: { taskId: string; agent: string; setupConfirmed: boolean }; output: Result<BindingView> }
+    /** Shows the task's running agent terminal. */
+    'agent.focus': { input: { taskId: string }; output: Result<BindingView> }
+    /** Resumes the task's stopped agent session by its recorded session id. */
+    'agent.resume': { input: { taskId: string }; output: Result<BindingView> }
   }
 }
