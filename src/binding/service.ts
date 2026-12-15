@@ -170,9 +170,15 @@ export function createBindingService({ store, host, connection, tasks, agents, n
     }
     const row = rows.find((r) => r.terminalId === session.terminalId)
     if (row) {
-      // Learn the agent's own session id once Orca reports it, for a later resume.
-      if (row.sessionId && row.sessionId !== session.sessionId && /^[A-Za-z0-9_:.-]{1,200}$/.test(row.sessionId)) {
-        await store.setSession(projectId, taskId, { ...session, sessionId: row.sessionId })
+      // Learn the agent's own session id once Orca reports it, for a later resume, and remember
+      // that Orca has listed this terminal (ends the launch grace period).
+      const learned = row.sessionId && row.sessionId !== session.sessionId && /^[A-Za-z0-9_:.-]{1,200}$/.test(row.sessionId)
+      if (learned || !session.listedAt) {
+        await store.setSession(projectId, taskId, {
+          ...session,
+          ...(learned ? { sessionId: row.sessionId as string } : {}),
+          listedAt: session.listedAt ?? now().toISOString()
+        })
       }
       return {
         state: row.state === 'working' ? 'running' : 'waiting',
@@ -190,7 +196,7 @@ export function createBindingService({ store, host, connection, tasks, agents, n
       await store.setSession(projectId, taskId, { ...session, terminalId: elsewhere.terminalId })
       return { state: elsewhere.state === 'working' ? 'running' : 'waiting', agent: session.agent, agentState: elsewhere.state, since: session.startedAt, canLaunch: false, canFocus: true, canResume: false }
     }
-    if (!failed && now().getTime() - Date.parse(session.startedAt) < LAUNCH_GRACE_MS) {
+    if (!failed && !session.listedAt && now().getTime() - Date.parse(session.startedAt) < LAUNCH_GRACE_MS) {
       return { state: 'launching', agent: session.agent, since: session.startedAt, canLaunch: false, canFocus: true, canResume: false }
     }
     return {
@@ -482,7 +488,8 @@ export function createBindingService({ store, host, connection, tasks, agents, n
         if (!orcaId) throw new BindingError('not_found', 'Link a workspace on this computer first')
         stillCurrent(generation)
         const resumed = await agents.resume(orcaId, session.agent, session.sessionId)
-        await store.setSession(projectId, taskId, { ...session, terminalId: resumed.terminalId, startedAt: now().toISOString(), via: 'resume' })
+        const { listedAt: _seen, ...rest } = session
+        await store.setSession(projectId, taskId, { ...rest, terminalId: resumed.terminalId, startedAt: now().toISOString(), via: 'resume' })
         return describe(projectId, taskId)
       })
     },

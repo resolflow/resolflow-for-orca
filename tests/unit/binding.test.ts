@@ -373,7 +373,7 @@ test('T16: start Claude Code in the bound workspace with the fixed prompt; statu
 })
 
 test('T18: a running agent is focused, not launched again; a stopped one is resumed by session id', async () => {
-  const { service, orca, state: harnessState } = harness()
+  const { service, orca } = harness()
   await service.link(TASK, await K('ws-main'))
   await service.launch(TASK, 'claude', true)
   await assert.rejects(service.launch(TASK, 'claude', true), { code: 'conflict' })
@@ -383,9 +383,7 @@ test('T18: a running agent is focused, not launched again; a stopped one is resu
   assert.equal(orca.launchCount, 1)
 
   orca.agents.splice(0)
-  const early = await service.view(TASK)
-  assert.equal(early.local.state, 'launching', 'unlisted right after start counts as starting')
-  harnessState.clock += 61_000
+  // Orca had listed the terminal, so its disappearance means ended at once (no launch grace).
   const ended = await service.view(TASK)
   assert.equal(ended.local.state, 'ended')
   assert.equal(ended.local.canResume, true)
@@ -484,4 +482,22 @@ test('agent access not granted: local status is unknown with the reason, nothing
   const view = await service.launch(TASK, 'claude', true)
   assert.equal(view.local.state, 'unknown')
   assert.equal(view.local.reason, 'capability_denied')
+})
+
+test('launch grace applies only until Orca first lists the terminal', async () => {
+  let listed = false
+  const orca = fakeOrca({ launch: (params) => {
+    if (listed) orca.agents.push({ workspaceId: params.workspaceId, terminalId: 'term-g', agent: 'claude', state: 'working', stateStartedAt: 0, sessionId: 's-g' })
+    return { terminalId: 'term-g' }
+  } })
+  const { service } = harness(orca)
+  await service.link(TASK, await K('ws-main'))
+  assert.equal((await service.launch(TASK, 'claude', true)).local.state, 'launching', 'not listed yet')
+  orca.agents.push({ workspaceId: 'ws-main', terminalId: 'term-g', agent: 'claude', state: 'working', stateStartedAt: 0, sessionId: 's-g' })
+  assert.equal((await service.view(TASK)).local.state, 'running')
+  orca.agents.splice(0)
+  const ended = await service.view(TASK)
+  assert.equal(ended.local.state, 'ended', 'seen once, then gone: ended even inside 60 s')
+  assert.equal(ended.local.canResume, true)
+  listed = true
 })

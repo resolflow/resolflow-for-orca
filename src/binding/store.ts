@@ -40,6 +40,8 @@ export type AgentSession = {
   /** The agent's own session id once Orca reports it; what agent.resume takes. */
   sessionId?: string
   startedAt: string
+  /** When Orca first listed the terminal; before that, a fresh start may simply not be listed yet. */
+  listedAt?: string
   /** How it started: a fresh launch or a resume. */
   via: 'launch' | 'resume'
 }
@@ -55,6 +57,7 @@ function isSession(value: unknown): value is AgentSession {
     OPAQUE.test(v.terminalId) &&
     (v.sessionId === undefined || (typeof v.sessionId === 'string' && OPAQUE.test(v.sessionId))) &&
     typeof v.startedAt === 'string' &&
+    (v.listedAt === undefined || typeof v.listedAt === 'string') &&
     (v.via === 'launch' || v.via === 'resume')
   )
 }
