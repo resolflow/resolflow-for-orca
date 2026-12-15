@@ -5,6 +5,7 @@
 import { atom, Button, Callout, KeyValue, plugin, read, Row, Select, set, Input, Separator, Skeleton, Stack, Text } from 'orca'
 import type { BindingView, LocalChoices } from '../protocol/requests.ts'
 import { defaultWorktreeName, isSafeWorktreeName } from '../security/names.ts'
+import { AgentSection, resetAgentForm } from './agent-view.tsx'
 import type { ErrorCode, Result } from '../shared/result.ts'
 import { errorText, strings } from './strings.ts'
 
@@ -29,6 +30,26 @@ export function resetBinding(): void {
   set(bindingMode, { kind: 'view' })
   set(bindingBusy, false)
   set(bindingError, null)
+  resetAgentForm()
+}
+
+/** Background update of the local status while the task is open; leaves forms and errors alone. */
+export async function refreshBindingQuietly(taskId: string): Promise<void> {
+  const shown = read(bindingView)
+  if (shown.state !== 'ready' || shown.value.taskId !== taskId || read(bindingBusy) || read(bindingMode).kind !== 'view') return
+  const mine = run
+  try {
+    const answer = await plugin.request('binding.get', { taskId }, { timeoutMs: 20_000 })
+    if (mine === run && answer.ok && !read(bindingBusy)) set(bindingView, { state: 'ready', value: answer.data })
+  } catch {
+    // Keep what is shown; the next tick retries.
+  }
+}
+
+/** True while the local status can change by itself (an agent is starting or running). */
+export function localStatusIsLive(): boolean {
+  const shown = read(bindingView)
+  return shown.state === 'ready' && ['launching', 'running', 'waiting', 'unknown'].includes(shown.value.local.state)
 }
 
 export async function loadBinding(taskId: string): Promise<void> {
@@ -68,6 +89,7 @@ async function act(request: () => Promise<Result<BindingView>>, after: Mode = { 
     if (answer.ok) {
       set(bindingView, { state: 'ready', value: answer.data })
       set(bindingMode, after)
+      resetAgentForm()
     } else {
       set(bindingError, answer.error)
     }
@@ -244,11 +266,13 @@ function CreateForm({ taskId, review }: { taskId: string; review: boolean }) {
   )
 }
 
-function Current({ taskId, view }: { taskId: string; view: BindingView }) {
+type CloudProject = { projectId: string; projectName: string }
+
+function Current({ taskId, view, project }: { taskId: string; view: BindingView; project: CloudProject }) {
   const busy = read(bindingBusy)
   const { binding, operation } = view
 
-  if (operation && operation.phase !== 'failed') {
+  if (operation && operation.kind === 'create-workspace' && operation.phase !== 'failed') {
     return (
       <Callout tone="warning" icon="warning">
         <Stack gap="sm">
@@ -268,10 +292,26 @@ function Current({ taskId, view }: { taskId: string; view: BindingView }) {
       {operation ? (
         <Callout tone="danger" icon="error">
           <Stack gap="sm">
-            <Text>{strings.workspace.failed(operation.name, operation.errorCode)}</Text>
+            <Text>
+              {operation.kind === 'launch-agent'
+                ? strings.agent.failed(operation.errorCode)
+                : strings.workspace.failed(operation.name, operation.errorCode)}
+            </Text>
             <Row gap="sm">
               <Button variant="outline" disabled={busy} onPress={() => act(() => plugin.request('binding.dismiss', { taskId }, TIMEOUT))}>
                 {strings.workspace.dismiss}
+              </Button>
+            </Row>
+          </Stack>
+        </Callout>
+      ) : null}
+      {operation && operation.kind === 'launch-agent' && operation.phase === 'unknown' ? (
+        <Callout tone="warning" icon="warning">
+          <Stack gap="sm">
+            <Text>{strings.agent.unknownLaunch}</Text>
+            <Row gap="sm">
+              <Button disabled={busy} icon="refresh" onPress={() => act(() => plugin.request('binding.reconcile', { taskId }, TIMEOUT))}>
+                {busy ? strings.workspace.working : strings.workspace.checkAgain}
               </Button>
             </Row>
           </Stack>
@@ -298,6 +338,8 @@ function Current({ taskId, view }: { taskId: string; view: BindingView }) {
           <Text muted size="xs">
             {strings.workspace.unlinkHint}
           </Text>
+          <Separator />
+          <AgentSection taskId={taskId} projectId={project.projectId} projectName={project.projectName} view={view} busy={busy} act={act} />
         </Stack>
       ) : null}
       {binding && binding.state === 'missing' ? (
@@ -332,7 +374,7 @@ function Current({ taskId, view }: { taskId: string; view: BindingView }) {
   )
 }
 
-export function WorkspaceSection({ taskId }: { taskId: string }) {
+export function WorkspaceSection({ taskId, projectId, projectName }: { taskId: string } & CloudProject) {
   const view = read(bindingView)
   const mode = read(bindingMode)
   return (
@@ -341,7 +383,7 @@ export function WorkspaceSection({ taskId }: { taskId: string }) {
       <Text weight="semibold">{strings.workspace.title}</Text>
       {view.state === 'idle' || view.state === 'loading' ? <Skeleton lines={2} label={strings.loading} /> : null}
       {view.state === 'error' ? <Text tone="danger">{errorText(view.code)}</Text> : null}
-      {view.state === 'ready' && mode.kind === 'view' ? <Current taskId={taskId} view={view.value} /> : null}
+      {view.state === 'ready' && mode.kind === 'view' ? <Current taskId={taskId} view={view.value} project={{ projectId, projectName }} /> : null}
       {view.state === 'ready' && mode.kind === 'link' ? <LinkForm taskId={taskId} /> : null}
       {view.state === 'ready' && mode.kind === 'create' ? <CreateForm taskId={taskId} review={mode.review} /> : null}
       <ErrorLine />

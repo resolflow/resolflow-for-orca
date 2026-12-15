@@ -29,6 +29,34 @@ export type Binding = {
   origin: 'plugin' | 'linked'
   linkedAt: string
   lastVerifiedAt?: string
+  /** The agent this plugin last started or resumed for the task. Local runtime facts only. */
+  session?: AgentSession
+}
+
+export type AgentSession = {
+  agent: 'claude'
+  /** Orca's terminal id from agent.launch / agent.resume (opaque, no path). */
+  terminalId: string
+  /** The agent's own session id once Orca reports it; what agent.resume takes. */
+  sessionId?: string
+  startedAt: string
+  /** How it started: a fresh launch or a resume. */
+  via: 'launch' | 'resume'
+}
+
+const OPAQUE = /^[A-Za-z0-9_:.-]{1,200}$/
+
+function isSession(value: unknown): value is AgentSession {
+  const v = value as Partial<AgentSession> | null
+  return (
+    !!v &&
+    v.agent === 'claude' &&
+    typeof v.terminalId === 'string' &&
+    OPAQUE.test(v.terminalId) &&
+    (v.sessionId === undefined || (typeof v.sessionId === 'string' && OPAQUE.test(v.sessionId))) &&
+    typeof v.startedAt === 'string' &&
+    (v.via === 'launch' || v.via === 'resume')
+  )
 }
 
 export type OperationPhase = 'executing' | 'unknown' | 'failed'
@@ -37,10 +65,12 @@ export type OperationPhase = 'executing' | 'unknown' | 'failed'
 export type PendingOperation = {
   schemaVersion: 1
   id: string
-  kind: 'create-workspace'
+  kind: 'create-workspace' | 'launch-agent'
   cloudProjectId: string
   taskId: string
+  /** create-workspace: the Orca project. launch-agent: empty. */
   orcaProjectId: string
+  /** create-workspace: the approved worktree name. launch-agent: the agent id. */
   name: string
   phase: OperationPhase
   createdAt: string
@@ -77,7 +107,8 @@ function isBinding(value: unknown): value is Binding {
     b.hostId === HOST_LOCAL &&
     typeof b.workspaceKey === 'string' &&
     WORKSPACE_KEY.test(b.workspaceKey) &&
-    (b.origin === 'plugin' || b.origin === 'linked')
+    (b.origin === 'plugin' || b.origin === 'linked') &&
+    (b.session === undefined || isSession(b.session))
   )
 }
 
@@ -86,7 +117,7 @@ function isOperation(value: unknown): value is PendingOperation {
   return (
     !!o &&
     o.schemaVersion === 1 &&
-    o.kind === 'create-workspace' &&
+    (o.kind === 'create-workspace' || o.kind === 'launch-agent') &&
     typeof o.cloudProjectId === 'string' &&
     typeof o.taskId === 'string' &&
     typeof o.orcaProjectId === 'string' &&
@@ -173,6 +204,19 @@ export function createBindingStore(storage: StorageLike) {
         data.bindings[key] = binding
         delete data.operations[key]
         return { saved: true as const }
+      })
+    },
+
+    /** Records (or clears) the agent session of a bound task; clears a launch receipt. */
+    setSession(cloudProjectId: string, taskId: string, session: AgentSession | null): Promise<boolean> {
+      return mutate((data) => {
+        const key = targetKey(cloudProjectId, taskId)
+        const b = data.bindings[key]
+        if (!b) return false
+        if (session) b.session = session
+        else delete b.session
+        if (data.operations[key]?.kind === 'launch-agent') delete data.operations[key]
+        return true
       })
     },
 

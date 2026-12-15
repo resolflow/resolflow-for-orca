@@ -30,6 +30,7 @@ const detail: Result<TaskView> = {
     link: 'https://app.resolflow.ai/dashboard',
     deepLink: false,
     projectName: 'Demo Project',
+    projectId: 'a2b3ab62-ff4f-46eb-8568-e51b45f42b55',
     fetchedAt: 0,
     stale: false
   }
@@ -37,11 +38,14 @@ const detail: Result<TaskView> = {
 const text = (view: { tree(): unknown }) => JSON.stringify(view.tree())
 const TASK1 = '3aceebe2-73e5-4831-b832-e9aca4e7aa99'
 const detailOf = (id: string): Result<TaskView> => (detail.ok ? { ok: true, data: { ...detail.data, task: { ...detail.data.task, id } } } : detail)
-const unbound = (taskId = TASK1): Result<BindingView> => ({ ok: true, data: { taskId, binding: null, operation: null } })
-const linked = (taskId = TASK1, state: 'linked' | 'missing' = 'linked'): Result<BindingView> => ({
+const NOT_LINKED = { state: 'not_linked', canLaunch: false, canFocus: false, canResume: false } as const
+const IDLE = { state: 'idle', canLaunch: true, canFocus: false, canResume: false } as const
+const unbound = (taskId = TASK1): Result<BindingView> => ({ ok: true, data: { taskId, local: NOT_LINKED, binding: null, operation: null } })
+const linked = (taskId = TASK1, state: 'linked' | 'missing' = 'linked', local: BindingView['local'] = state === 'linked' ? IDLE : NOT_LINKED): Result<BindingView> => ({
   ok: true,
   data: {
     taskId,
+    local,
     binding: { workspaceKey: 'w_cccccccccccccccccccccccccccccccc', name: 'rf-3aceebe2', branch: 'rf-3aceebe2', projectName: 'orca-test-repo', origin: 'plugin', state, linkedAt: '' },
     operation: null
   }
@@ -302,7 +306,7 @@ test('workspace: an unsafe name blocks review', async () => {
 test('workspace: unknown creation asks to check again; missing workspace offers recovery', async () => {
   let answer: Result<BindingView> = {
     ok: true,
-    data: { taskId: TASK1, binding: null, operation: { phase: 'unknown', name: 'rf-3aceebe2', startedAt: '' } }
+    data: { taskId: TASK1, local: NOT_LINKED, binding: null, operation: { kind: 'create-workspace', phase: 'unknown', name: 'rf-3aceebe2', startedAt: '' } }
   }
   const host = bindingHost({ 'binding.get': () => answer, 'binding.reconcile': () => linked(TASK1, 'missing') })
   const view = await mount(panel, { host })
@@ -326,5 +330,54 @@ test('workspace: a refused action shows its reason, not a success', async () => 
   await view.press({ testId: TASK1 })
   await view.press({ text: 'Open in Orca' })
   assert.ok(view.find({ text: 'Orca could not run workspace.open' }))
+  await view.unmount()
+})
+
+test('agent: Cloud and local status are labelled apart; start needs setup confirmation and shows the exact prompt', async () => {
+  const sent: unknown[] = []
+  const host = bindingHost({
+    'binding.get': () => linked(),
+    'agent.launch': (input) => {
+      sent.push(input)
+      return linked(TASK1, 'linked', { state: 'running', agent: 'claude', agentState: 'working', canLaunch: false, canFocus: true, canResume: false })
+    }
+  })
+  const view = await mount(panel, { host })
+  await view.press({ testId: TASK1 })
+  assert.ok(view.find({ text: 'Cloud status' }))
+  assert.ok(view.find({ text: 'Local session status' }))
+  assert.ok(view.find({ text: 'No agent started' }))
+  const prompt = text(view)
+  assert.ok(prompt.includes(`Work on Resolflow task ${TASK1} (Resolflow project a2b3ab62-ff4f-46eb-8568-e51b45f42b55)`))
+  await assert.rejects(view.press({ text: 'Start Claude Code' }), /disabled/)
+  await view.toggle({ label: 'Claude Code on this computer has Resolflow MCP set up for “Demo Project”' })
+  await view.press({ text: 'Start Claude Code' })
+  assert.deepEqual(sent, [{ taskId: TASK1, agent: 'claude', setupConfirmed: true }])
+  assert.ok(view.find({ text: 'Running' }))
+  assert.ok(view.find({ text: 'Focus agent' }))
+  assert.equal(view.find({ text: 'Start Claude Code' }), null, 'no second start while running')
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('agent: an ended session offers resume and a new start; unknown start asks to check', async () => {
+  let answer = linked(TASK1, 'linked', { state: 'ended', agent: 'claude', canLaunch: true, canFocus: false, canResume: true })
+  const host = bindingHost({ 'binding.get': () => answer })
+  const view = await mount(panel, { host })
+  await view.press({ testId: TASK1 })
+  assert.ok(view.find({ text: 'Resume session' }))
+  assert.ok(view.find({ text: 'Start a new Claude Code session' }))
+  await view.press({ text: '← Tasks' })
+  answer = {
+    ok: true,
+    data: {
+      ...(linked() as { ok: true; data: BindingView }).data,
+      local: { state: 'unknown', canLaunch: false, canFocus: false, canResume: false, reason: 'timeout' },
+      operation: { kind: 'launch-agent', phase: 'unknown', name: 'claude', startedAt: '' }
+    }
+  }
+  await view.press({ testId: TASK1 })
+  assert.ok(view.find({ text: 'Orca did not confirm whether the agent started. Check again before starting another one.' }))
+  assert.equal(view.find({ text: 'Start Claude Code' }), null)
   await view.unmount()
 })

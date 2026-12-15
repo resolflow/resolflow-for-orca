@@ -49,6 +49,46 @@ export const strings = {
   openInResolflow: 'Open Resolflow',
   readOnlyHint: 'Cloud data is read-only here. Task changes happen in Resolflow or through your agent.',
   cancel: 'Cancel',
+  agent: {
+    localStatus: 'Local session status',
+    agent: 'Agent',
+    state: {
+      not_linked: 'Not linked',
+      idle: 'No agent started',
+      launching: 'Starting…',
+      running: 'Running',
+      waiting: 'Needs you',
+      ended: 'Ended',
+      failed: 'Failed to start',
+      unknown: 'Unknown'
+    },
+    agentState: {
+      working: 'The agent is working.',
+      blocked: 'The agent is waiting for you (permission or question).',
+      waiting: 'The agent is waiting for you.',
+      done: 'The agent finished its turn and is waiting for your next message.'
+    },
+    reason: (code: string) =>
+      code === 'capability_denied'
+        ? 'Orca did not allow reading agents. Check the plugin’s access in Orca settings.'
+        : code === 'unconfirmed' || code === 'timeout'
+          ? 'Orca did not confirm the start.'
+          : `Orca could not report the agent (${code}).`,
+    focus: 'Focus agent',
+    resume: 'Resume session',
+    start: (agent: string) => `Start ${agent}`,
+    startNew: (agent: string) => `Start a new ${agent} session`,
+    promptIntro: 'The agent receives only this message: the task and project ids, no task text and no token.',
+    confirmSetup: (agent: string, project: string) => `${agent} on this computer has Resolflow MCP set up for “${project}”`,
+    setupHelp:
+      'The agent reaches Resolflow through its own MCP setup, not this panel’s token. Set it up once with a project token from the project’s Connect agent tab. If it is missing or for another project, the agent is told to stop.',
+    permissionNotice:
+      'Orca starts the agent with your Orca agent settings, including its permission mode. If Orca is set to skip permission prompts, the agent first asks you to accept that: read it before you answer. This plugin never turns approvals off.',
+    boundary:
+      'Local status only. Starting, stopping or finishing an agent never changes the task in Resolflow: the agent reports through Resolflow itself, and reviews happen there.',
+    unknownLaunch: 'Orca did not confirm whether the agent started. Check again before starting another one.',
+    failed: (code?: string) => `The agent did not start${code ? ` (${code})` : ''}.`
+  },
   workspace: {
     title: 'Local workspace',
     notLinked: 'Not linked to a workspace on this computer.',

@@ -59,7 +59,7 @@ export function createTaskReader(connection: ConnectionManager, now: () => numbe
       return cached<TaskView>(`task:${id}`, refresh, async (client, project) => {
         const task = parseTaskDetail(await client.callTool('get_task_by_id', { task_id: id }), project.id)
         const link = taskLink({ projectId: project.id, taskId: task.id })
-        return { task, link, deepLink: !link.includes('/dashboard?'), projectName: project.name, fetchedAt: now(), stale: false }
+        return { task, link, deepLink: !link.includes('/dashboard?'), projectId: project.id, projectName: project.name, fetchedAt: now(), stale: false }
       })
     }
   }
