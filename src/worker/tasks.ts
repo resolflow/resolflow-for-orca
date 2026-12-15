@@ -30,6 +30,8 @@ export function createTaskReader(connection: ConnectionManager, now: () => numbe
     refresh: boolean,
     load: Parameters<ConnectionManager['withClient']>[0]
   ): Promise<T> {
+    // Another connection's answers are never served; drop them so old task text leaves memory too.
+    for (const [k, entry] of cache) if (entry.generation !== connection.generation) cache.delete(k)
     const hit = cache.get(key) as Entry<T> | undefined
     const usable = hit && hit.generation === connection.generation ? hit : undefined
     if (usable && !refresh && now() - usable.at < FRESH_MS) return usable.value

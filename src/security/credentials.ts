@@ -38,16 +38,26 @@ export function createCredentialVault(secrets: SecretsLike, protection: () => Pr
     },
     async read() {
       if (sessionToken !== null) return sessionToken
+      // A missing entry is null. A read error (locked keychain, denied prompt) is not "missing":
+      // it is thrown so the caller keeps the saved token instead of forgetting it.
       try {
         return await secrets.get(TOKEN_SECRET_KEY)
       } catch {
-        return null
+        throw new CredentialUnavailableError()
       }
     },
     async clear() {
       sessionToken = null
       await secrets.delete(TOKEN_SECRET_KEY).catch(() => undefined)
     }
+  }
+}
+
+/** The OS keyring could not be read right now; the saved token is kept. */
+export class CredentialUnavailableError extends Error {
+  constructor() {
+    super('The OS keyring could not be read. Unlock it, then check the connection again.')
+    this.name = 'CredentialUnavailableError'
   }
 }
 

@@ -86,3 +86,18 @@ test('project identity parsing rejects missing or malformed projects', () => {
   assert.throws(() => parseProjectIdentity({ project: { id: 'p1', name: '   ' } }), CloudError)
   assert.deepEqual(parseProjectIdentity({ project: { id: 'p1', name: ' A\u0007B ' } }), { id: 'p1', name: 'A B' })
 })
+
+test('T23: HTTP 429 and 5xx become retryable typed errors after exactly one request (no automatic retry)', async () => {
+  for (const [status, expected] of [[429, 'rate_limited'], [503, 'unknown']] as const) {
+    let calls = 0
+    const fetchImpl = async () => {
+      calls += 1
+      return { status, text: async () => 'busy' }
+    }
+    await assert.rejects(
+      createCloudClient({ token: TOKEN_A, fetchImpl }).callTool('list_tasks'),
+      (e: unknown) => e instanceof CloudError && e.code === expected && e.retryable === true && !e.message.includes(TOKEN_A)
+    )
+    assert.equal(calls, 1, `HTTP ${status}`)
+  }
+})

@@ -46,9 +46,10 @@ export type AgentSession = {
   via: 'launch' | 'resume'
 }
 
-const OPAQUE = /^[A-Za-z0-9_:.-]{1,200}$/
+export const OPAQUE = /^[A-Za-z0-9_:.-]{1,200}$/
+const MAX_KNOWN_TERMINALS = 100
 
-function isSession(value: unknown): value is AgentSession {
+export function isSession(value: unknown): value is AgentSession {
   const v = value as Partial<AgentSession> | null
   return (
     !!v &&
@@ -80,6 +81,8 @@ export type PendingOperation = {
   updatedAt: string
   /** Orca's error code when it failed or could not be confirmed. */
   errorCode?: string
+  /** launch-agent: terminals Orca already listed in the workspace before the launch; never adopted. */
+  knownTerminals?: string[]
 }
 
 type StoreData = {
@@ -110,8 +113,7 @@ function isBinding(value: unknown): value is Binding {
     b.hostId === HOST_LOCAL &&
     typeof b.workspaceKey === 'string' &&
     WORKSPACE_KEY.test(b.workspaceKey) &&
-    (b.origin === 'plugin' || b.origin === 'linked') &&
-    (b.session === undefined || isSession(b.session))
+    (b.origin === 'plugin' || b.origin === 'linked')
   )
 }
 
@@ -125,7 +127,9 @@ function isOperation(value: unknown): value is PendingOperation {
     typeof o.taskId === 'string' &&
     typeof o.orcaProjectId === 'string' &&
     typeof o.name === 'string' &&
-    (o.phase === 'executing' || o.phase === 'unknown' || o.phase === 'failed')
+    (o.phase === 'executing' || o.phase === 'unknown' || o.phase === 'failed') &&
+    (o.knownTerminals === undefined ||
+      (Array.isArray(o.knownTerminals) && o.knownTerminals.length <= MAX_KNOWN_TERMINALS && o.knownTerminals.every((t) => typeof t === 'string' && OPAQUE.test(t))))
   )
 }
 
@@ -139,7 +143,10 @@ export function readStoreData(value: unknown): StoreData {
   if (v.schemaVersion !== 1) return empty
   const data = empty
   for (const [key, b] of Object.entries((v.bindings as Record<string, unknown>) ?? {})) {
-    if (isBinding(b) && key === targetKey(b.cloudProjectId, b.taskId, b.hostId)) data.bindings[key] = b
+    if (!isBinding(b) || key !== targetKey(b.cloudProjectId, b.taskId, b.hostId)) continue
+    // A malformed session costs only the session, never the task↔workspace link.
+    if (b.session !== undefined && !isSession(b.session)) delete (b as Partial<Binding>).session
+    data.bindings[key] = b
   }
   for (const [key, o] of Object.entries((v.operations as Record<string, unknown>) ?? {})) {
     if (isOperation(o) && key === targetKey(o.cloudProjectId, o.taskId)) data.operations[key] = o
@@ -210,12 +217,23 @@ export function createBindingStore(storage: StorageLike) {
       })
     },
 
-    /** Records (or clears) the agent session of a bound task; clears a launch receipt. */
-    setSession(cloudProjectId: string, taskId: string, session: AgentSession | null): Promise<boolean> {
+    /**
+     * Records (or clears) the agent session of a bound task; clears a launch receipt.
+     * With `expected`, writes only if the stored session is still that one (same terminal and
+     * start), so a slow status read never overwrites a newer launch or resume.
+     */
+    setSession(
+      cloudProjectId: string,
+      taskId: string,
+      session: AgentSession | null,
+      expected?: Pick<AgentSession, 'terminalId' | 'startedAt'>
+    ): Promise<boolean> {
+      if (session && !isSession(session)) return Promise.reject(new TypeError('Orca returned an unexpected agent session'))
       return mutate((data) => {
         const key = targetKey(cloudProjectId, taskId)
         const b = data.bindings[key]
         if (!b) return false
+        if (expected && (b.session?.terminalId !== expected.terminalId || b.session?.startedAt !== expected.startedAt)) return false
         if (session) b.session = session
         else delete b.session
         if (data.operations[key]?.kind === 'launch-agent') delete data.operations[key]

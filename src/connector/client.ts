@@ -11,7 +11,7 @@ export const PRODUCTION_ENDPOINT = 'https://api.resolflow.ai/api/mcp'
 export const ALLOWED_ORIGINS: readonly string[] = ['https://api.resolflow.ai']
 
 /** Tools the panel connection may call. P0 is read-only; writes stay with the user's agent. */
-export const READ_TOOLS = ['get_project_context', 'list_tasks', 'get_task_by_id', 'get_my_queue'] as const
+export const READ_TOOLS = ['get_project_context', 'list_tasks', 'get_task_by_id'] as const
 export type ReadTool = (typeof READ_TOOLS)[number]
 
 export const DEFAULT_TIMEOUT_MS = 20_000
