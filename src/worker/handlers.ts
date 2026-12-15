@@ -2,6 +2,7 @@
 // Request handlers, written against small injected dependencies so they test in plain Node.
 import { bindingErrorCode, type BindingService } from '../binding/service.ts'
 import { CloudError } from '../connector/client.ts'
+import { WORKSPACE_KEY } from '../host/workspaces.ts'
 import { detectCapabilities, type HostProbe } from '../host/capabilities.ts'
 import type { AppStatus, BindingView, ConnectionView, LocalChoices, RequestName, TaskListPage, TaskView } from '../protocol/requests.ts'
 import { objectInput, optionalString, requiredString, ValidationError } from '../protocol/validate.ts'
@@ -103,9 +104,9 @@ export function createHandlers({ probe, connection, tasks, binding }: HandlerDep
     'binding.get': async (input): Promise<Result<BindingView>> => bindingResult(() => binding.view(taskIdOf(input).taskId)),
 
     'binding.link': async (input): Promise<Result<BindingView>> => {
-      const { fields, taskId } = taskIdOf(input, ['workspaceId'])
-      const workspaceId = requiredString(fields.workspaceId, 'workspaceId', HOST_ID)
-      return bindingResult(() => binding.link(taskId, workspaceId))
+      const { fields, taskId } = taskIdOf(input, ['workspaceKey'])
+      const workspaceKey = requiredString(fields.workspaceKey, 'workspaceKey', { maxLength: 40, pattern: WORKSPACE_KEY })
+      return bindingResult(() => binding.link(taskId, workspaceKey))
     },
 
     'binding.create': async (input): Promise<Result<BindingView>> => {

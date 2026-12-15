@@ -42,7 +42,7 @@ const linked = (taskId = TASK1, state: 'linked' | 'missing' = 'linked'): Result<
   ok: true,
   data: {
     taskId,
-    binding: { workspaceId: 'ws-1', name: 'rf-3aceebe2', branch: 'rf-3aceebe2', projectName: 'orca-test-repo', origin: 'plugin', state, linkedAt: '' },
+    binding: { workspaceKey: 'w_cccccccccccccccccccccccccccccccc', name: 'rf-3aceebe2', branch: 'rf-3aceebe2', projectName: 'orca-test-repo', origin: 'plugin', state, linkedAt: '' },
     operation: null
   }
 })
@@ -54,8 +54,8 @@ const choices: Result<LocalChoices> = {
       { id: 'repo:fold', name: '~', kind: 'folder' }
     ],
     workspaces: [
-      { id: 'ws-main', name: 'main', kind: 'worktree', projectId: 'repo:git1', projectName: 'orca-test-repo', branch: 'main', boundTaskId: null },
-      { id: 'ws-taken', name: 'other', kind: 'worktree', projectId: 'repo:git1', projectName: 'orca-test-repo', branch: 'other', boundTaskId: 'zzz' }
+      { key: 'w_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', name: 'main', kind: 'worktree', projectId: 'repo:git1', projectName: 'orca-test-repo', branch: 'main', boundTaskId: null },
+      { key: 'w_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', name: 'other', kind: 'worktree', projectId: 'repo:git1', projectName: 'orca-test-repo', branch: 'other', boundTaskId: 'zzz' }
     ],
     excluded: 2,
     truncated: false
@@ -251,9 +251,9 @@ test('workspace: unlinked task offers link and new worktree; link picks a local 
   assert.ok(view.find({ text: 'Not linked to a workspace on this computer.' }))
   await view.press({ text: 'Link existing' })
   assert.ok(view.find({ text: '2 remote, SSH or WSL items are not shown: only this computer is supported.' }))
-  await view.select({ label: 'Workspace on this computer' }, 'ws-main')
+  await view.select({ label: 'Workspace on this computer' }, 'w_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
   await view.press({ text: 'Link' })
-  assert.deepEqual(sent, [{ taskId: TASK1, workspaceId: 'ws-main' }])
+  assert.deepEqual(sent, [{ taskId: TASK1, workspaceKey: 'w_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }])
   assert.ok(view.find({ text: 'Open in Orca' }))
   assert.ok(text(view).includes('orca-test-repo'))
   assert.deepEqual(view.errors, [])

@@ -11,6 +11,7 @@
 //
 // Every write goes through one queue and is awaited before the caller returns, so a worker that is
 // stopped right after an answer has already persisted it.
+import { WORKSPACE_KEY } from '../host/workspaces.ts'
 import type { StorageLike } from '../worker/connection.ts'
 
 export const BINDINGS_KEY = 'bindings.v1'
@@ -21,7 +22,8 @@ export type Binding = {
   cloudProjectId: string
   taskId: string
   hostId: typeof HOST_LOCAL
-  orcaWorkspaceId: string
+  /** Digest of Orca's workspace id (`w_` + 32 hex): never Orca's id itself, which may hold a path. */
+  workspaceKey: string
   orcaProjectId: string | null
   /** 'plugin' when this plugin created the worktree, 'linked' when the person picked an existing one. */
   origin: 'plugin' | 'linked'
@@ -65,8 +67,6 @@ export function targetKey(cloudProjectId: string, taskId: string, hostId: string
   return `${cloudProjectId}:${taskId}:${hostId}`
 }
 
-const ID = /^[A-Za-z0-9_:.\/-]{1,300}$/
-
 function isBinding(value: unknown): value is Binding {
   const b = value as Partial<Binding> | null
   return (
@@ -75,8 +75,8 @@ function isBinding(value: unknown): value is Binding {
     typeof b.cloudProjectId === 'string' &&
     typeof b.taskId === 'string' &&
     b.hostId === HOST_LOCAL &&
-    typeof b.orcaWorkspaceId === 'string' &&
-    ID.test(b.orcaWorkspaceId) &&
+    typeof b.workspaceKey === 'string' &&
+    WORKSPACE_KEY.test(b.workspaceKey) &&
     (b.origin === 'plugin' || b.origin === 'linked')
   )
 }
@@ -142,11 +142,11 @@ export function createBindingStore(storage: StorageLike) {
     },
 
     /** The task (other than `exceptTaskId`) already bound to this workspace in this Cloud project. */
-    async taskForWorkspace(cloudProjectId: string, orcaWorkspaceId: string, exceptTaskId?: string): Promise<string | null> {
+    async taskForWorkspace(cloudProjectId: string, workspaceKey: string, exceptTaskId?: string): Promise<string | null> {
       await queue
       const data = await load()
       for (const b of Object.values(data.bindings)) {
-        if (b.cloudProjectId === cloudProjectId && b.orcaWorkspaceId === orcaWorkspaceId && b.taskId !== exceptTaskId) return b.taskId
+        if (b.cloudProjectId === cloudProjectId && b.workspaceKey === workspaceKey && b.taskId !== exceptTaskId) return b.taskId
       }
       return null
     },
@@ -165,7 +165,7 @@ export function createBindingStore(storage: StorageLike) {
     saveBinding(binding: Binding): Promise<{ saved: true } | { saved: false; takenBy: string }> {
       return mutate((data) => {
         for (const b of Object.values(data.bindings)) {
-          if (b.cloudProjectId === binding.cloudProjectId && b.orcaWorkspaceId === binding.orcaWorkspaceId && b.taskId !== binding.taskId) {
+          if (b.cloudProjectId === binding.cloudProjectId && b.workspaceKey === binding.workspaceKey && b.taskId !== binding.taskId) {
             return { saved: false as const, takenBy: b.taskId }
           }
         }

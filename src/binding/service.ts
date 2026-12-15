@@ -33,7 +33,7 @@ export type BindingView = {
   taskId: string
   /** linked: Orca lists the workspace now; missing: it does not (removed, or no longer local). */
   binding: {
-    workspaceId: string
+    workspaceKey: string
     name: string | null
     branch: string | null
     projectName: string | null
@@ -106,10 +106,10 @@ export function createBindingService({ store, host, connection, tasks, now = () 
     let bindingView: BindingView['binding'] = null
     if (binding) {
       const list = local ?? (await host.listLocal())
-      const found = list.workspaces.find((w) => w.id === binding.orcaWorkspaceId) ?? null
+      const found = list.workspaces.find((w) => w.key === binding.workspaceKey) ?? null
       if (found) await store.touch(projectId, taskId, now().toISOString())
       bindingView = {
-        workspaceId: binding.orcaWorkspaceId,
+        workspaceKey: binding.workspaceKey,
         name: found?.name ?? null,
         branch: found?.branch ?? null,
         projectName: found?.projectName ?? null,
@@ -132,7 +132,7 @@ export function createBindingService({ store, host, connection, tasks, now = () 
       cloudProjectId: projectId,
       taskId: operation.taskId,
       hostId: HOST_LOCAL,
-      orcaWorkspaceId: workspace.id,
+      workspaceKey: workspace.key,
       orcaProjectId: operation.orcaProjectId,
       origin: 'plugin',
       linkedAt: now().toISOString(),
@@ -153,20 +153,20 @@ export function createBindingService({ store, host, connection, tasks, now = () 
     async choices(): Promise<LocalChoices> {
       const projectId = await currentProjectId()
       const local = await host.listLocal()
-      const bound = new Map((await store.bindingsFor(projectId)).map((b) => [b.orcaWorkspaceId, b.taskId]))
-      return { ...local, workspaces: local.workspaces.map((w) => ({ ...w, boundTaskId: bound.get(w.id) ?? null })) }
+      const bound = new Map((await store.bindingsFor(projectId)).map((b) => [b.workspaceKey, b.taskId]))
+      return { ...local, workspaces: local.workspaces.map((w) => ({ ...w, boundTaskId: bound.get(w.key) ?? null })) }
     },
 
     /** Links an existing local workspace the person picked. */
-    link(taskId: string, workspaceId: string): Promise<BindingView> {
+    link(taskId: string, workspaceKey: string): Promise<BindingView> {
       return exclusive(taskId, async () => {
         const { projectId, generation } = await revalidate(taskId)
         const local = await host.listLocal()
-        const workspace = local.workspaces.find((w) => w.id === workspaceId)
+        const workspace = local.workspaces.find((w) => w.key === workspaceKey)
         if (!workspace) throw new BindingError('not_found', 'Orca does not list that workspace on this computer')
         const { binding, operation } = await store.get(projectId, taskId)
         if (operation && operation.phase !== 'failed') throw new BindingError('conflict', 'Finish checking the worktree that was being created first')
-        if (binding && binding.orcaWorkspaceId !== workspaceId && local.workspaces.some((w) => w.id === binding.orcaWorkspaceId)) {
+        if (binding && binding.workspaceKey !== workspaceKey && local.workspaces.some((w) => w.key === binding.workspaceKey)) {
           throw new BindingError('conflict', 'This task is already linked to another workspace. Unlink it first.')
         }
         stillCurrent(generation)
@@ -175,7 +175,7 @@ export function createBindingService({ store, host, connection, tasks, now = () 
           cloudProjectId: projectId,
           taskId,
           hostId: HOST_LOCAL,
-          orcaWorkspaceId: workspace.id,
+          workspaceKey: workspace.key,
           orcaProjectId: workspace.projectId,
           origin: 'linked',
           linkedAt: now().toISOString(),
@@ -193,7 +193,7 @@ export function createBindingService({ store, host, connection, tasks, now = () 
         const { projectId, generation } = await revalidate(taskId)
         const { binding, operation } = await store.get(projectId, taskId)
         const local = await host.listLocal()
-        if (binding && local.workspaces.some((w) => w.id === binding.orcaWorkspaceId)) {
+        if (binding && local.workspaces.some((w) => w.key === binding.workspaceKey)) {
           throw new BindingError('conflict', 'This task is already linked to a workspace')
         }
         if (operation && operation.phase !== 'failed') throw new BindingError('conflict', 'A worktree for this task may already exist. Check it first.')
@@ -219,10 +219,10 @@ export function createBindingService({ store, host, connection, tasks, now = () 
         }
         await store.saveOperation(receipt)
 
-        let createdId: string | null = null
+        let createdKey: string | null = null
         let errorCode: string | null = null
         try {
-          createdId = (await host.createWorktree(orcaProjectId, name)).workspaceId
+          createdKey = await host.workspaceKey((await host.createWorktree(orcaProjectId, name)).workspaceId)
         } catch (error) {
           errorCode = error instanceof HostError ? error.code : 'action_failed'
         }
@@ -230,7 +230,7 @@ export function createBindingService({ store, host, connection, tasks, now = () 
         // Find the new row as `workspace.list` names it: by returned id, else by approved name.
         const after = await host.listLocal().catch(() => null)
         const found =
-          after?.workspaces.find((w) => w.id === createdId) ?? after?.workspaces.find((w) => matchesCreated(w, orcaProjectId, name)) ?? null
+          after?.workspaces.find((w) => w.key === createdKey) ?? after?.workspaces.find((w) => matchesCreated(w, orcaProjectId, name)) ?? null
         if (found) {
           await adopt(projectId, receipt, found)
           return describe(projectId, taskId, after ?? undefined)
@@ -277,7 +277,8 @@ export function createBindingService({ store, host, connection, tasks, now = () 
         const view = await describe(projectId, taskId, local)
         if (!view.binding) throw new BindingError('not_found', 'This task is not linked to a workspace')
         if (view.binding.state === 'missing') return view
-        await host.open(view.binding.workspaceId)
+        // Removed between the list and the call: report missing, never recreate.
+        if (!(await host.open(view.binding.workspaceKey))) return describe(projectId, taskId)
         return view
       })
     },

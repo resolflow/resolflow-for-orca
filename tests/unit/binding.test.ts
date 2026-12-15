@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createBindingService, matchesCreated, type BindingDeps } from '../../src/binding/service.ts'
 import { BINDINGS_KEY, createBindingStore, readStoreData, StoreVersionError } from '../../src/binding/store.ts'
-import { createWorkspaceHost, isLocalRow, type HostCall } from '../../src/host/workspaces.ts'
+import { createWorkspaceHost, isLocalRow, workspaceKey as K, type HostCall } from '../../src/host/workspaces.ts'
 import { defaultWorktreeName, isSafeWorktreeName } from '../../src/security/names.ts'
 import { memoryStore } from './helpers.ts'
 
@@ -24,7 +24,7 @@ function fakeOrca(options: { create?: (params: Row) => Promise<unknown> | unknow
   ]
   const workspaces: Row[] = [
     { id: 'ws-main', kind: 'worktree', name: 'main', projectId: 'repo:git1', path: '/Users/me/orca-test-repo', branch: 'refs/heads/main', hostId: 'local' },
-    { id: 'ws-home', kind: 'folder', name: '~', projectId: 'repo:fold', path: '/Users/me', branch: null, hostId: 'local' },
+    { id: 'repo:fold::/Users/me', kind: 'folder', name: '~', projectId: 'repo:fold', path: '/Users/me', branch: null, hostId: 'local' },
     { id: 'ws-ssh', kind: 'worktree', name: 'r', projectId: 'repo:ssh', path: '/srv/remote', branch: 'main', hostId: 'ssh:box' },
     { id: 'ws-null', kind: 'folder', name: 'group', projectId: null, path: '/Users/me/group', branch: null, hostId: null }
   ]
@@ -91,7 +91,8 @@ test('T15: only local rows are offered; SSH, WSL and unknown hosts are excluded 
   const { service } = harness()
   const choices = await service.choices()
   assert.deepEqual(choices.projects.map((p) => p.id), ['repo:git1', 'repo:fold'])
-  assert.deepEqual(choices.workspaces.map((w) => w.id), ['ws-main', 'ws-home'])
+  assert.deepEqual(choices.workspaces.map((w) => w.key), [await K('ws-main'), await K('repo:fold::/Users/me')])
+  assert.ok(choices.workspaces.every((w) => /^w_[0-9a-f]{32}$/.test(w.key)))
   assert.equal(choices.excluded, 4)
   assert.equal(choices.workspaces[0].branch, 'main')
   assert.equal(JSON.stringify(choices).includes('/Users/me'), false, 'no paths reach the panel')
@@ -101,7 +102,7 @@ test('T15: only local rows are offered; SSH, WSL and unknown hosts are excluded 
 test('T10: link an existing workspace, open it, and the link survives a restart', async () => {
   const orca = fakeOrca()
   const { service, storage, state } = harness(orca)
-  const view = await service.link(TASK, 'ws-main')
+  const view = await service.link(TASK, await K('ws-main'))
   assert.equal(view.binding?.state, 'linked')
   assert.equal(view.binding?.branch, 'main')
   assert.equal(view.binding?.origin, 'linked')
@@ -114,7 +115,7 @@ test('T10: link an existing workspace, open it, and the link survives a restart'
     tasks: { get: async () => ({ stale: false }) } as never
   })
   const restored = await again.view(TASK)
-  assert.equal(restored.binding?.workspaceId, 'ws-main')
+  assert.equal(restored.binding?.workspaceKey, await K('ws-main'))
   await again.open(TASK)
   assert.deepEqual(orca.calls.filter((c) => c.method === 'workspace.open').map((c) => c.params), [{ workspaceId: 'ws-main' }])
 
@@ -124,24 +125,25 @@ test('T10: link an existing workspace, open it, and the link survives a restart'
 
 test('link: one workspace cannot serve two tasks; remote or unknown ids are refused', async () => {
   const { service } = harness()
-  await service.link(TASK, 'ws-main')
-  await assert.rejects(service.link(TASK2, 'ws-main'), { code: 'conflict' })
-  await assert.rejects(service.link(TASK2, 'ws-ssh'), { code: 'not_found' })
-  await assert.rejects(service.link(TASK2, 'ws-gone'), { code: 'not_found' })
-  await assert.rejects(service.link(TASK, 'ws-home'), { code: 'conflict' }, 'already linked: unlink first')
+  await service.link(TASK, await K('ws-main'))
+  await assert.rejects(service.link(TASK2, await K('ws-main')), { code: 'conflict' })
+  await assert.rejects(service.link(TASK2, await K('ws-ssh')), { code: 'not_found' })
+  await assert.rejects(service.link(TASK2, await K('ws-gone')), { code: 'not_found' })
+  await assert.rejects(service.link(TASK, await K('repo:fold::/Users/me')), { code: 'conflict' }, 'already linked: unlink first')
+  const keyMain = await K('ws-main')
   const choices = await service.choices()
-  assert.equal(choices.workspaces.find((w) => w.id === 'ws-main')?.boundTaskId, TASK)
+  assert.equal(choices.workspaces.find((w) => w.key === keyMain)?.boundTaskId, TASK)
 })
 
 test('mutations re-check Cloud: disconnected, task gone or stale answer refuse to act', async () => {
   const a = harness(fakeOrca(), { connected: false })
-  await assert.rejects(a.service.link(TASK, 'ws-main'), { code: 'disconnected' })
+  await assert.rejects(a.service.link(TASK, await K('ws-main')), { code: 'disconnected' })
   const b = harness(fakeOrca(), { stale: true })
   await assert.rejects(b.service.create(TASK, 'repo:git1', 'rf-x'), { code: 'network' })
   assert.equal(b.orca.createCount, 0)
   const c = harness()
   c.state.taskExists = false
-  await assert.rejects(c.service.link(TASK, 'ws-main'), { code: 'not_found' })
+  await assert.rejects(c.service.link(TASK, await K('ws-main')), { code: 'not_found' })
 })
 
 test('T11: create a worktree with structured params and link it', async () => {
@@ -181,7 +183,7 @@ test('T12: a double click creates one worktree', async () => {
   await new Promise((r) => setTimeout(r, 10))
   await assert.rejects(service.create(TASK, 'repo:git1', 'rf-3aceebe2'), { code: 'busy' })
   release()
-  assert.equal((await first).binding?.workspaceId, 'ws-one')
+  assert.equal((await first).binding?.workspaceKey, await K('ws-one'))
   await assert.rejects(service.create(TASK, 'repo:git1', 'rf-3aceebe2'), { code: 'conflict' }, 'third click after success')
   assert.equal(orca.createCount, 1)
 })
@@ -195,7 +197,7 @@ test('T13: a timeout after Orca created the worktree is adopted, not recreated',
   })
   const { service } = harness(orca)
   const view = await service.create(TASK, 'repo:git1', 'rf-3aceebe2')
-  assert.equal(view.binding?.workspaceId, 'ws-late')
+  assert.equal(view.binding?.workspaceKey, await K('ws-late'))
   assert.equal(view.operation, null)
   assert.equal(orca.createCount, 1)
 })
@@ -209,14 +211,14 @@ test('T13: an unconfirmed creation stays unknown until the person checks; no aut
   assert.equal(view.operation?.phase, 'unknown')
   assert.equal(view.operation?.errorCode, 'timeout')
   await assert.rejects(service.create(TASK, 'repo:git1', 'rf-3aceebe2'), { code: 'conflict' }, 'must reconcile first')
-  await assert.rejects(service.link(TASK, 'ws-main'), { code: 'conflict' })
+  await assert.rejects(service.link(TASK, await K('ws-main')), { code: 'conflict' })
   await assert.rejects(service.dismiss(TASK), { code: 'conflict' })
 
   // Orca finishes later; reconcile adopts it without calling create again.
   appear = true
   if (appear) orca.workspaces.push({ id: 'ws-late', kind: 'worktree', name: 'rf-3aceebe2', projectId: 'repo:git1', path: '/wt', branch: 'refs/heads/rf-3aceebe2', hostId: 'local' })
   const settled = await service.reconcile(TASK)
-  assert.equal(settled.binding?.workspaceId, 'ws-late')
+  assert.equal(settled.binding?.workspaceKey, await K('ws-late'))
   assert.equal(settled.operation, null)
   assert.equal(orca.createCount, 1)
 })
@@ -237,7 +239,7 @@ test('T13: reconcile with nothing created marks it failed; the person may then c
   assert.equal(orca.createCount, 1)
   fail = false
   const view = await service.create(TASK, 'repo:git1', 'rf-3aceebe2')
-  assert.equal(view.binding?.workspaceId, 'ws-2')
+  assert.equal(view.binding?.workspaceKey, await K('ws-2'))
   assert.equal(orca.createCount, 2)
 })
 
@@ -276,23 +278,23 @@ test('T14: a removed workspace shows as missing; open does not recreate; unlink 
   assert.equal(orca.calls.some((c) => c.method === 'workspace.open'), false)
   assert.equal(orca.createCount, 1)
   // Rebind to another workspace is allowed once the old one is missing.
-  assert.equal((await service.link(TASK, 'ws-main')).binding?.workspaceId, 'ws-main')
+  assert.equal((await service.link(TASK, await K('ws-main'))).binding?.workspaceKey, await K('ws-main'))
   assert.equal((await service.unlink(TASK)).binding, null)
   assert.ok(orca.calls.every((c) => ['project.list', 'workspace.list', 'workspace.create', 'workspace.open'].includes(c.method)), 'no removal calls')
 })
 
 test('bindings belong to the Cloud project: another project sees none', async () => {
   const { service, storage } = harness()
-  await service.link(TASK, 'ws-main')
+  await service.link(TASK, await K('ws-main'))
   const store = createBindingStore(storage)
   assert.equal((await store.get('other-project', TASK)).binding, null)
-  assert.equal((await store.get(PROJECT, TASK)).binding?.orcaWorkspaceId, 'ws-main')
+  assert.equal((await store.get(PROJECT, TASK)).binding?.workspaceKey, await K('ws-main'))
 })
 
 test('store: malformed rows are dropped; data from a newer version is never overwritten', async () => {
   const data = readStoreData({
     schemaVersion: 1,
-    bindings: { wrongkey: { schemaVersion: 1, cloudProjectId: 'p', taskId: 't', hostId: 'local', orcaWorkspaceId: 'w', origin: 'linked' }, 'p:t:local': { nope: 1 } },
+    bindings: { wrongkey: { schemaVersion: 1, cloudProjectId: 'p', taskId: 't', hostId: 'local', workspaceKey: 'w_' + '0'.repeat(32), origin: 'linked' }, 'p:t:local': { nope: 1 } },
     operations: {}
   })
   assert.deepEqual(data.bindings, {})
@@ -304,8 +306,18 @@ test('store: malformed rows are dropped; data from a newer version is never over
 })
 
 test('matchesCreated: by name or branch within the same project only', () => {
-  const w = { id: 'x', kind: 'worktree' as const, name: 'other', projectId: 'repo:git1', projectName: null, branch: 'user/rf-1' }
+  const w = { key: 'w_x', kind: 'worktree' as const, name: 'other', projectId: 'repo:git1', projectName: null, branch: 'user/rf-1' }
   assert.ok(matchesCreated(w, 'repo:git1', 'rf-1'))
   assert.ok(!matchesCreated(w, 'repo:other', 'rf-1'))
   assert.ok(!matchesCreated({ ...w, kind: 'folder' }, 'repo:git1', 'rf-1'))
+})
+
+test('folder workspaces whose Orca id holds a path: the path never reaches the panel or storage', async () => {
+  const { service, storage, orca } = harness()
+  const view = await service.link(TASK, await K('repo:fold::/Users/me'))
+  assert.equal(view.binding?.state, 'linked')
+  assert.equal(JSON.stringify(view).includes('/Users/me'), false)
+  assert.equal(JSON.stringify(storage.data.get(BINDINGS_KEY)).includes('/Users/me'), false)
+  await service.open(TASK)
+  assert.deepEqual(orca.calls.filter((c) => c.method === 'workspace.open').map((c) => c.params), [{ workspaceId: 'repo:fold::/Users/me' }])
 })

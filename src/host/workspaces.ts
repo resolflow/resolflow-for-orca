@@ -6,15 +6,17 @@
 //   path is not a Windows WSL share. SSH, paired runtimes, rows with no recorded host and anything
 //   ambiguous are left out (fail closed). They are counted, so the panel can say why.
 // - Structured host parameters only: nothing here builds a shell command or a path.
-// - Paths never leave the worker: the panel gets ids, names and branches.
+// - Paths never leave the worker and are never stored. Orca's workspace id can embed a path (a
+//   folder workspace is `<repo id>::/Users/...`), so the plugin names a workspace by `key`, a
+//   SHA-256 digest of Orca's id. The worker turns a key back into Orca's id by listing again.
 
 export type HostCall = (method: string, params: Record<string, unknown>, options?: { signal?: AbortSignal }) => Promise<unknown>
 
 export type LocalProject = { id: string; name: string; kind: 'git' | 'folder' }
 
 export type LocalWorkspace = {
-  /** The id `workspace.list` gives it: what `workspace.open` takes. */
-  id: string
+  /** Opaque, stable key: digest of the id `workspace.list` gives it. Safe to show and store. */
+  key: string
   name: string
   kind: 'worktree' | 'folder'
   projectId: string | null
@@ -40,6 +42,17 @@ export class HostError extends Error {
     this.code = code
   }
 }
+
+/** Orca's own id for a listed workspace; stays inside the worker. */
+type Listed = { workspace: LocalWorkspace; orcaId: string }
+
+export async function workspaceKey(orcaId: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`orca-workspace:${orcaId}`))
+  const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
+  return `w_${hex.slice(0, 32)}`
+}
+
+export const WORKSPACE_KEY = /^w_[0-9a-f]{32}$/
 
 const WSL_PATH = /^(\\\\|\/\/)wsl(\$|\.localhost)[\\/]/i
 const MAX_ROWS = 500
@@ -67,67 +80,79 @@ async function call(host: HostCall, method: string, params: Record<string, unkno
 }
 
 export function createWorkspaceHost(host: HostCall) {
-  return {
-    /** Local projects and workspaces, for the picker. */
-    async listLocal(signal?: AbortSignal): Promise<LocalWorkspaces> {
-      const [projectAnswer, workspaceAnswer] = await Promise.all([
-        call(host, 'project.list', {}, signal),
-        call(host, 'workspace.list', {}, signal)
-      ])
-      const rawProjects = Array.isArray((projectAnswer as { projects?: unknown })?.projects) ? (projectAnswer as { projects: unknown[] }).projects : []
-      const rawWorkspaces = Array.isArray((workspaceAnswer as { workspaces?: unknown })?.workspaces)
-        ? (workspaceAnswer as { workspaces: unknown[] }).workspaces
-        : []
-      let excluded = 0
-      const projects: LocalProject[] = []
-      const projectNames = new Map<string, string>()
-      for (const raw of rawProjects.slice(0, MAX_ROWS)) {
-        const p = raw as Record<string, unknown>
-        if (typeof p?.id !== 'string' || (p.kind !== 'git' && p.kind !== 'folder')) continue
-        if (!isLocalRow(p)) {
-          excluded += 1
-          continue
-        }
-        if (p.hidden === true) continue
-        const name = text(p.name) || 'Untitled project'
-        projectNames.set(p.id, name)
-        projects.push({ id: p.id, name, kind: p.kind })
+  async function listAll(signal?: AbortSignal): Promise<Omit<LocalWorkspaces, 'workspaces'> & { listed: Listed[] }> {
+    const [projectAnswer, workspaceAnswer] = await Promise.all([
+      call(host, 'project.list', {}, signal),
+      call(host, 'workspace.list', {}, signal)
+    ])
+    const rawProjects = Array.isArray((projectAnswer as { projects?: unknown })?.projects) ? (projectAnswer as { projects: unknown[] }).projects : []
+    const rawWorkspaces = Array.isArray((workspaceAnswer as { workspaces?: unknown })?.workspaces)
+      ? (workspaceAnswer as { workspaces: unknown[] }).workspaces
+      : []
+    let excluded = 0
+    const projects: LocalProject[] = []
+    const projectNames = new Map<string, string>()
+    for (const raw of rawProjects.slice(0, MAX_ROWS)) {
+      const p = raw as Record<string, unknown>
+      if (typeof p?.id !== 'string' || (p.kind !== 'git' && p.kind !== 'folder')) continue
+      if (!isLocalRow(p)) {
+        excluded += 1
+        continue
       }
-      const workspaces: LocalWorkspace[] = []
-      for (const raw of rawWorkspaces.slice(0, MAX_ROWS)) {
-        const w = raw as Record<string, unknown>
-        if (typeof w?.id !== 'string' || (w.kind !== 'worktree' && w.kind !== 'folder')) continue
-        if (!isLocalRow(w)) {
-          excluded += 1
-          continue
-        }
-        const projectId = typeof w.projectId === 'string' ? w.projectId : null
-        workspaces.push({
-          id: w.id,
+      if (p.hidden === true) continue
+      const name = text(p.name) || 'Untitled project'
+      projectNames.set(p.id, name)
+      projects.push({ id: p.id, name, kind: p.kind })
+    }
+    const listed: Listed[] = []
+    for (const raw of rawWorkspaces.slice(0, MAX_ROWS)) {
+      const w = raw as Record<string, unknown>
+      if (typeof w?.id !== 'string' || (w.kind !== 'worktree' && w.kind !== 'folder')) continue
+      if (!isLocalRow(w)) {
+        excluded += 1
+        continue
+      }
+      const projectId = typeof w.projectId === 'string' ? w.projectId : null
+      listed.push({
+        orcaId: w.id,
+        workspace: {
+          key: await workspaceKey(w.id),
           name: text(w.name) || 'Untitled workspace',
           kind: w.kind,
           projectId,
           projectName: (projectId && projectNames.get(projectId)) || text(w.project) || null,
           branch: shortBranch(w.branch)
-        })
-      }
-      const truncated =
-        (projectAnswer as { truncated?: unknown })?.truncated === true ||
-        (workspaceAnswer as { truncated?: unknown })?.truncated === true ||
-        rawProjects.length > MAX_ROWS ||
-        rawWorkspaces.length > MAX_ROWS
-      return { projects, workspaces, excluded, truncated }
+        }
+      })
+    }
+    const truncated =
+      (projectAnswer as { truncated?: unknown })?.truncated === true ||
+      (workspaceAnswer as { truncated?: unknown })?.truncated === true ||
+      rawProjects.length > MAX_ROWS ||
+      rawWorkspaces.length > MAX_ROWS
+    return { projects, listed, excluded, truncated }
+  }
+
+  return {
+    /** Local projects and workspaces, for the picker. No Orca ids or paths. */
+    async listLocal(signal?: AbortSignal): Promise<LocalWorkspaces> {
+      const { listed, ...rest } = await listAll(signal)
+      return { ...rest, workspaces: listed.map((l) => l.workspace) }
     },
 
-    /** One local workspace by id, or null when Orca no longer lists it (removed, or not local). */
-    async findLocal(workspaceId: string, signal?: AbortSignal): Promise<LocalWorkspace | null> {
-      const { workspaces } = await this.listLocal(signal)
-      return workspaces.find((w) => w.id === workspaceId) ?? null
-    },
+    /** The key `listLocal` gives the workspace Orca created under this id. */
+    workspaceKey,
 
-    /** Shows the workspace in Orca, as a sidebar click does. */
-    async open(workspaceId: string, signal?: AbortSignal): Promise<void> {
-      await call(host, 'workspace.open', { workspaceId }, signal)
+    /**
+     * Shows the workspace in Orca, as a sidebar click does. Resolves the key against Orca's list
+     * right now; false (and no call) when Orca no longer lists it on this computer.
+     */
+    async open(key: string, signal?: AbortSignal): Promise<boolean> {
+      const { listed } = await listAll(signal)
+      const found = listed.find((l) => l.workspace.key === key)
+      if (!found) return false
+      await call(host, 'workspace.open', { workspaceId: found.orcaId }, signal)
+      return true
     },
 
     /**

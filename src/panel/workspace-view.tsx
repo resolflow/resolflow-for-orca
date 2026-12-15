@@ -133,7 +133,7 @@ function LinkForm({ taskId }: { taskId: string }) {
   if (choices.state === 'idle' || choices.state === 'loading') return <Skeleton lines={2} label={strings.loading} />
   if (choices.state === 'error') return <Text tone="danger">{errorText(choices.code)}</Text>
   const options = choices.value.workspaces.map((w) => ({
-    value: w.id,
+    value: w.key,
     label: strings.workspace.option(w.name, w.branch, w.projectName, w.boundTaskId !== null && w.boundTaskId !== taskId),
     disabled: w.boundTaskId !== null && w.boundTaskId !== taskId
   }))
@@ -157,7 +157,7 @@ function LinkForm({ taskId }: { taskId: string }) {
         <Button
           disabled={busy || !picked}
           icon="link"
-          onPress={() => act(() => plugin.request('binding.link', { taskId, workspaceId: read(pickedWorkspace) }, TIMEOUT))}
+          onPress={() => act(() => plugin.request('binding.link', { taskId, workspaceKey: read(pickedWorkspace) }, TIMEOUT))}
         >
           {busy ? strings.workspace.working : strings.workspace.link}
         </Button>

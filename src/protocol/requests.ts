@@ -77,7 +77,7 @@ declare module 'orca' {
     /** The task's local workspace link and any unfinished worktree creation. */
     'binding.get': { input: { taskId: string }; output: Result<BindingView> }
     /** Links an existing local workspace the person picked to the task. */
-    'binding.link': { input: { taskId: string; workspaceId: string }; output: Result<BindingView> }
+    'binding.link': { input: { taskId: string; workspaceKey: string }; output: Result<BindingView> }
     /** Creates a Git worktree in a local project under an approved name and links it. */
     'binding.create': { input: { taskId: string; projectId: string; name: string }; output: Result<BindingView> }
     /** Settles a creation whose outcome is unknown, without creating anything. */
