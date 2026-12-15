@@ -5,7 +5,7 @@ import { atom, Button, Callout, Heading, plugin, read, Separator, set, Stack, Te
 import type { AppStatus, ConnectionView } from '../protocol/requests.ts'
 import { ConnectionSection, loadConnection, onConnectionChange } from './connection-view.tsx'
 import { strings } from './strings.ts'
-import { loadTasks, resetTasks, startAutoRefresh, TasksSection } from './tasks-view.tsx'
+import { loadTasks, resetTasks, restoreLastOpened, startAutoRefresh, TasksSection } from './tasks-view.tsx'
 
 type Load<T> = { state: 'loading' } | { state: 'ready'; value: T } | { state: 'error' }
 
@@ -18,7 +18,10 @@ function connectionChanged(view: ConnectionView): void {
   if (project !== shownProject) {
     shownProject = project
     resetTasks()
-    if (project) void loadTasks()
+    if (project) {
+      void loadTasks()
+      restoreLastOpened(project)
+    }
   }
 }
 

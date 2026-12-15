@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Connect / disconnect UI. The token lives in a panel-run atom only while typed: it is cleared
 // the moment it is handed to the worker, and the worker never sends it back.
-import { atom, Badge, Button, Callout, Input, Link, plugin, read, Row, set, shell, Stack, Switch, Text } from 'orca'
+import {
+  IconButton, atom, Badge, Button, Callout, Input, Link, plugin, read, Row, set, shell, Stack, Switch, Text } from 'orca'
 import type { ConnectionView } from '../protocol/requests.ts'
 import type { SecretProtection } from '../host/capabilities.ts'
 import type { ErrorCode } from '../shared/result.ts'
@@ -130,28 +131,27 @@ function ConnectForm({ secretProtection }: { secretProtection: SecretProtection 
 function ConnectedCard({ view }: { view: Extract<ConnectionView, { state: 'connected' | 'offline' }> }) {
   const busy = read(pending)
   return (
-    <Stack gap="sm">
-      <Row justify="between">
+    <Stack gap="xs">
+      <Row justify="between" align="center">
         <Text weight="semibold">{view.project.name}</Text>
-        <Badge tone="neutral">{strings.credential[view.credential]}</Badge>
+        <Row gap="xs" align="center">
+          <IconButton icon="refresh" label={strings.checkConnection} variant="ghost" size="sm" disabled={busy} onPress={() => loadConnection(true)} />
+          <IconButton icon="open-external" label={strings.openResolflow} variant="ghost" size="sm" onPress={() => open(LINKS.home)} />
+        </Row>
       </Row>
-      <Text muted size="xs">
-        {strings.projectScoped}
-      </Text>
+      <Row justify="between" align="center">
+        <Text muted size="xs">
+          {strings.connectedMeta(strings.credential[view.credential])}
+        </Text>
+        <Button variant="ghost" tone="danger" size="sm" disabled={busy} onPress={disconnect}>
+          {strings.disconnect}
+        </Button>
+      </Row>
       {view.state === 'offline' ? (
         <Callout tone="warning" title={strings.connectionState.offline} icon="warning">
           <Text>{strings.offlineHint}</Text>
         </Callout>
       ) : null}
-      <Row gap="sm">
-        <Button variant="outline" icon="refresh" disabled={busy} onPress={() => loadConnection(true)}>
-          {strings.checkConnection}
-        </Button>
-        <Button variant="ghost" tone="danger" disabled={busy} onPress={disconnect}>
-          {strings.disconnect}
-        </Button>
-      </Row>
-      <Link onPress={() => open(LINKS.home)}>{strings.openResolflow}</Link>
     </Stack>
   )
 }

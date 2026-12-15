@@ -2,10 +2,11 @@
 // "Local workspace" section of the task detail (FR-05/FR-06). Every action is a button the person
 // presses; creating a worktree shows a preview first and needs a second, explicit confirmation.
 // Buttons are disabled while an action runs; the worker also refuses a second concurrent action.
-import { atom, Button, Callout, KeyValue, plugin, read, Row, Select, set, Input, Separator, Skeleton, Stack, Text } from 'orca'
+import { atom, Button, Callout, Card, Checkbox, Code, Collapsible, plugin, read, Row, Select, set, Input, Separator, Skeleton, Stack, Text } from 'orca'
+import { SUPPORTED_AGENTS, taskPrompt } from '../host/agents.ts'
 import type { BindingView, LocalChoices } from '../protocol/requests.ts'
 import { defaultWorktreeName, isSafeWorktreeName } from '../security/names.ts'
-import { AgentSection, resetAgentForm } from './agent-view.tsx'
+import { AgentSection, pickedAgent, resetAgentForm, setupConfirmed } from './agent-view.tsx'
 import type { ErrorCode, Result } from '../shared/result.ts'
 import { errorText, strings } from './strings.ts'
 
@@ -60,18 +61,28 @@ export async function loadBinding(taskId: string): Promise<void> {
     const answer = await plugin.request('binding.get', { taskId }, { timeoutMs: 20_000 })
     if (mine !== run) return
     set(bindingView, answer.ok ? { state: 'ready', value: answer.data } : { state: 'error', code: answer.error.code })
+    // Not linked yet: prepare the quick start (local projects and the default name).
+    if (answer.ok && !answer.data.binding && !answer.data.operation) {
+      set(worktreeName, defaultWorktreeName(taskId))
+      set(pickedProject, '')
+      void loadChoices(true)
+    }
   } catch {
     if (mine === run) set(bindingView, { state: 'error', code: 'unknown' })
   }
 }
 
-async function loadChoices(): Promise<void> {
+async function loadChoices(pickSingleProject = false): Promise<void> {
   const mine = run
   set(localChoices, { state: 'loading' })
   try {
     const answer = await plugin.request('workspaces.choices', undefined, { timeoutMs: 20_000 })
     if (mine !== run) return
     set(localChoices, answer.ok ? { state: 'ready', value: answer.data } : { state: 'error', code: answer.error.code })
+    if (answer.ok && pickSingleProject) {
+      const git = answer.data.projects.filter((p) => p.kind === 'git')
+      if (git.length === 1 && !read(pickedProject)) set(pickedProject, git[0].id)
+    }
   } catch {
     if (mine === run) set(localChoices, { state: 'error', code: 'unknown' })
   }
@@ -98,6 +109,123 @@ async function act(request: () => Promise<Result<BindingView>>, after: Mode = { 
   } finally {
     if (mine === run) set(bindingBusy, false)
   }
+}
+
+/**
+ * One explicit click for two steps the person reviewed together: create the named worktree,
+ * then start the chosen agent in it. Stops after the first step if Orca did not confirm it.
+ */
+async function quickStart(taskId: string, projectId: string, name: string): Promise<void> {
+  if (read(bindingBusy) || !read(setupConfirmed)) return
+  const mine = run
+  const agent = read(pickedAgent)
+  set(bindingBusy, true)
+  set(bindingError, null)
+  try {
+    const created = await plugin.request('binding.create', { taskId, projectId, name }, TIMEOUT)
+    if (mine !== run) return
+    if (!created.ok) return set(bindingError, created.error)
+    set(bindingView, { state: 'ready', value: created.data })
+    if (created.data.binding?.state !== 'linked' || !created.data.local.canLaunch) return
+    const launched = await plugin.request('agent.launch', { taskId, agent, setupConfirmed: true }, TIMEOUT)
+    if (mine !== run) return
+    if (launched.ok) set(bindingView, { state: 'ready', value: launched.data })
+    else set(bindingError, launched.error)
+  } catch {
+    if (mine === run) set(bindingError, { code: 'unknown', message: errorText('unknown') })
+  } finally {
+    if (mine === run) {
+      set(bindingBusy, false)
+      resetAgentForm()
+    }
+  }
+}
+
+function QuickStart({ taskId, project }: { taskId: string; project: { projectId: string; projectName: string } }) {
+  const choices = read(localChoices)
+  const busy = read(bindingBusy)
+  if (choices.state === 'idle' || choices.state === 'loading') return <Skeleton lines={3} label={strings.loading} />
+  if (choices.state === 'error') return <Text tone="danger">{errorText(choices.code)}</Text>
+  const gitProjects = choices.value.projects.filter((p) => p.kind === 'git')
+  const projectId = read(pickedProject)
+  const local = gitProjects.find((p) => p.id === projectId)
+  const name = read(worktreeName)
+  const nameOk = isSafeWorktreeName(name)
+  const agent = read(pickedAgent)
+  const agentLabel = SUPPORTED_AGENTS.find((a) => a.id === agent)?.label ?? strings.agent.agent
+  const confirmed = read(setupConfirmed)
+  let prompt = ''
+  try {
+    prompt = taskPrompt(taskId, project.projectId)
+  } catch {
+    prompt = ''
+  }
+  return (
+    <Stack gap="sm">
+      <Text>{strings.quick.intro}</Text>
+      {gitProjects.length === 0 ? (
+        <Text muted>{strings.workspace.noGitProjects}</Text>
+      ) : (
+        <Select
+          label={strings.workspace.pickProject}
+          placeholder={strings.workspace.choose}
+          value={projectId}
+          options={gitProjects.map((p) => ({ value: p.id, label: p.name }))}
+          disabled={busy}
+          onChange={(value) => set(pickedProject, value)}
+        />
+      )}
+      <Row gap="sm" wrap>
+        <Input label={strings.workspace.nameLabel} defaultValue={name} maxLength={60} invalid={!nameOk} disabled={busy} onChange={(value) => set(worktreeName, value.trim())} />
+        <Select
+          label={strings.agent.agent}
+          value={agent}
+          options={SUPPORTED_AGENTS.map((a) => ({ value: a.id, label: a.label }))}
+          disabled={busy}
+          onChange={(value) => set(pickedAgent, value)}
+        />
+      </Row>
+      {!nameOk ? (
+        <Text tone="danger" size="xs">
+          {strings.workspace.nameHelp}
+        </Text>
+      ) : null}
+      <Collapsible title={strings.quick.whatAgentGets(agentLabel)}>
+        <Stack gap="xs">
+          <Code block>{prompt}</Code>
+          <Text muted size="xs">
+            {strings.agent.setupHelp}
+          </Text>
+        </Stack>
+      </Collapsible>
+      <Checkbox label={strings.agent.confirmSetup(agentLabel, project.projectName)} checked={confirmed} disabled={busy} onChange={(checked) => set(setupConfirmed, checked)} />
+      {local && nameOk ? (
+        <Text muted size="xs">
+          {strings.quick.preview(name, local.name, agentLabel)}
+        </Text>
+      ) : null}
+      <Button
+        variant="solid"
+        tone="accent"
+        icon="rocket"
+        disabled={busy || !local || !nameOk || !confirmed}
+        onPress={() => local && quickStart(taskId, local.id, name)}
+      >
+        {busy ? strings.workspace.working : strings.quick.go(agentLabel)}
+      </Button>
+      <Text muted size="xs">
+        {strings.agent.permissionNotice}
+      </Text>
+      <Row gap="sm" wrap>
+        <Button variant="ghost" size="sm" disabled={busy} icon="link" onPress={startLink}>
+          {strings.workspace.linkExisting}
+        </Button>
+        <Button variant="ghost" size="sm" disabled={busy} icon="branch" onPress={() => startCreate(taskId)}>
+          {strings.quick.worktreeOnly}
+        </Button>
+      </Row>
+    </Stack>
+  )
 }
 
 function startLink(): void {
@@ -319,27 +447,24 @@ function Current({ taskId, view, project }: { taskId: string; view: BindingView;
       ) : null}
       {binding && binding.state === 'linked' ? (
         <Stack gap="sm">
-          <KeyValue
-            items={[
-              { label: strings.workspace.name, value: binding.name ?? strings.unavailable },
-              { label: strings.workspace.branch, value: binding.branch ?? strings.none, code: true },
-              { label: strings.workspace.project, value: binding.projectName ?? strings.unavailable },
-              { label: strings.workspace.origin, value: strings.workspace.originText[binding.origin] }
-            ]}
-          />
-          <Row gap="sm" wrap>
-            <Button disabled={busy} icon="folder" onPress={() => act(() => plugin.request('binding.open', { taskId }, TIMEOUT))}>
-              {strings.workspace.open}
-            </Button>
-            <Button variant="ghost" disabled={busy} onPress={() => act(() => plugin.request('binding.unlink', { taskId }, TIMEOUT))}>
-              {strings.workspace.unlink}
-            </Button>
-          </Row>
-          <Text muted size="xs">
-            {strings.workspace.unlinkHint}
-          </Text>
-          <Separator />
           <AgentSection taskId={taskId} projectId={project.projectId} projectName={project.projectName} view={view} busy={busy} act={act} />
+          <Separator />
+          <Row justify="between" align="center" wrap>
+            <Stack gap="xs">
+              <Text weight="medium">{`⎇ ${binding.name ?? strings.unavailable}`}</Text>
+              <Text muted size="xs">
+                {[binding.branch, binding.projectName, strings.workspace.originText[binding.origin]].filter(Boolean).join(' · ')}
+              </Text>
+            </Stack>
+            <Row gap="xs">
+              <Button size="sm" variant="outline" disabled={busy} icon="folder" onPress={() => act(() => plugin.request('binding.open', { taskId }, TIMEOUT))}>
+                {strings.workspace.open}
+              </Button>
+              <Button size="sm" variant="ghost" disabled={busy} onPress={() => act(() => plugin.request('binding.unlink', { taskId }, TIMEOUT))}>
+                {strings.workspace.unlink}
+              </Button>
+            </Row>
+          </Row>
         </Stack>
       ) : null}
       {binding && binding.state === 'missing' ? (
@@ -357,18 +482,13 @@ function Current({ taskId, view, project }: { taskId: string; view: BindingView;
           </Stack>
         </Callout>
       ) : null}
-      {!binding ? (
-        <Stack gap="sm">
-          <Text muted>{strings.workspace.notLinked}</Text>
-          <Row gap="sm" wrap>
-            <Button variant="outline" disabled={busy} icon="link" onPress={startLink}>
-              {strings.workspace.linkExisting}
-            </Button>
-            <Button variant="outline" disabled={busy || !!operation} icon="branch" onPress={() => startCreate(taskId)}>
-              {strings.workspace.newWorktree}
-            </Button>
-          </Row>
-        </Stack>
+      {!binding && !operation ? <QuickStart taskId={taskId} project={project} /> : null}
+      {!binding && operation ? (
+        <Row gap="sm" wrap>
+          <Button variant="outline" disabled={busy} icon="link" onPress={startLink}>
+            {strings.workspace.linkExisting}
+          </Button>
+        </Row>
       ) : null}
     </Stack>
   )
@@ -378,15 +498,15 @@ export function WorkspaceSection({ taskId, projectId, projectName }: { taskId: s
   const view = read(bindingView)
   const mode = read(bindingMode)
   return (
-    <Stack gap="sm">
-      <Separator />
-      <Text weight="semibold">{strings.workspace.title}</Text>
+    <Card title={strings.workspace.title}>
+      <Stack gap="sm">
       {view.state === 'idle' || view.state === 'loading' ? <Skeleton lines={2} label={strings.loading} /> : null}
       {view.state === 'error' ? <Text tone="danger">{errorText(view.code)}</Text> : null}
       {view.state === 'ready' && mode.kind === 'view' ? <Current taskId={taskId} view={view.value} project={{ projectId, projectName }} /> : null}
       {view.state === 'ready' && mode.kind === 'link' ? <LinkForm taskId={taskId} /> : null}
       {view.state === 'ready' && mode.kind === 'create' ? <CreateForm taskId={taskId} review={mode.review} /> : null}
       <ErrorLine />
-    </Stack>
+      </Stack>
+    </Card>
   )
 }

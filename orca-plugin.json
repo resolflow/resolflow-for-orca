@@ -14,7 +14,7 @@
   "license": "Apache-2.0",
   "homepage": "https://resolflow.ai",
   "engines": {
-    "orca": ">=1.4.260"
+    "orca": ">=1.4.310"
   },
   "pluginApi": 1,
   "main": "src/worker/main.ts",

@@ -5,7 +5,7 @@ Thanks for helping. By contributing you agree that your contribution is licensed
 
 ## Setup
 
-1. Install [Orca](https://github.com/stablyai/orca/releases) (v1.4.260 or newer) and turn on plugins
+1. Install [Orca](https://github.com/stablyai/orca/releases) (v1.4.310 or newer, the tested version) and turn on plugins
    (Settings → Plugins → Turn on plugins).
 2. Put the Orca CLI on your `PATH`, or set `ORCA_CLI` to it
    (macOS: `/Applications/Orca.app/Contents/Resources/bin/orca`).

@@ -28,10 +28,11 @@ export const strings = {
   createAccount: 'Create a free Resolflow account',
   openResolflow: 'Open resolflow.ai',
   connectedTo: 'Project',
-  credential: { keyring: 'Remembered in OS keyring', session: 'This session only' },
+  credential: { keyring: 'Token in OS keyring', session: 'This session only' },
   disconnect: 'Disconnect',
   checkConnection: 'Check connection',
   projectScoped: 'This token gives access to one project only.',
+  connectedMeta: (credential: string) => `${credential} · one project`,
   offlineHint: 'Resolflow can’t be reached right now. Showing what was last known.',
   disconnectReason: {
     session_ended: 'Your session-only connection ended when Orca restarted. Connect again.',
@@ -40,6 +41,24 @@ export const strings = {
     project_changed: 'The token now belongs to a different project, so it was disconnected.'
   },
   tasks: 'Tasks',
+  list: {
+    heading: (active: number) => `Tasks · ${active} open`,
+    search: 'Search tasks',
+    searchPlaceholder: 'Search tasks…',
+    filter: 'Show',
+    tab: {
+      active: (n: number) => `Active ${n}`,
+      done: (n: number) => `Done ${n}`,
+      all: (n: number) => `All ${n}`
+    },
+    nothingMatches: 'No matching tasks',
+    tryOther: 'Try another word or tab.',
+    updated: 'Updated'
+  },
+  detail: {
+    playbook: 'Playbook',
+    details: 'Details'
+  },
   noTasks: 'No tasks yet',
   noTasksHint: 'Tasks created in this Resolflow project appear here.',
   connectToSeeTasks: 'Connect a project to see its tasks.',
@@ -104,7 +123,7 @@ export const strings = {
     promptIntro: 'The agent receives only this message: the task and project ids, no task text and no token.',
     confirmSetup: (agent: string, project: string) => `${agent} on this computer has Resolflow MCP set up for “${project}”`,
     setupHelp:
-      'The agent reaches Resolflow through its own MCP setup, not this panel’s token. Set it up once with a project token from the project’s Connect agent tab. If it is missing or for another project, the agent is told to stop.',
+      'The agent reaches Resolflow through its own MCP setup, never this panel’s token. Run the command from the project’s Connect agent tab once per repository (worktrees share it), or add -s user to set it up once for this computer. If it is missing or for another project, the agent is told to stop.',
     permissionNotice:
       'Orca starts the agent with your Orca agent settings, including its permission mode. If Orca is set to skip permission prompts, the agent first asks you to accept that: read it before you answer. This plugin never turns approvals off.',
     boundary:
@@ -112,8 +131,16 @@ export const strings = {
     unknownLaunch: 'Orca did not confirm whether the agent started. Check again before starting another one.',
     failed: (code?: string) => `The agent did not start${code ? ` (${code})` : ''}.`
   },
+  quick: {
+    intro: 'Create a worktree for this task and start your agent in it. You review everything here first.',
+    whatAgentGets: (agent: string) => `What ${agent} receives`,
+    preview: (name: string, project: string, agent: string) =>
+      `Creates branch and worktree “${name}” in “${project}”, links it to this task, then starts ${agent} there. Orca runs the project’s setup script as its settings say.`,
+    go: (agent: string) => `Create worktree & start ${agent}`,
+    worktreeOnly: 'Only create a worktree'
+  },
   workspace: {
-    title: 'Local workspace',
+    title: 'Work on this task',
     notLinked: 'Not linked to a workspace on this computer.',
     linkExisting: 'Link existing',
     newWorktree: 'New worktree',
@@ -149,7 +176,7 @@ export const strings = {
     branch: 'Branch',
     project: 'Project',
     origin: 'Linked by',
-    originText: { plugin: 'Created from this task', linked: 'Picked by you' }
+    originText: { plugin: 'created for this task', linked: 'linked by you' }
   },
   openHint: (project: string) => `Opens your Resolflow dashboard. Choose “${project}” in the project menu at the top to find this task.`,
   staleData: (time: string) => `Offline: showing tasks as of ${time}.`,

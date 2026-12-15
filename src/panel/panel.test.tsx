@@ -95,7 +95,7 @@ test('connected: real tasks listed, untrusted text stays a plain string', async 
   const view = await mount(panel, { host })
   assert.ok(view.find({ text: 'Demo Project' }))
   assert.ok(text(view).includes(JSON.stringify(UNTRUSTED)))
-  assert.ok(text(view).includes('Status: open · Priority: high · 1/3 todos'))
+  assert.ok(text(view).includes('Open · High · 1/3 todos'))
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
@@ -139,7 +139,7 @@ test('opening a task shows its detail as text and returns to the list', async ()
   assert.ok(view.find({ text: 'Cloud data is read-only here. Task changes happen in Resolflow or through your agent.' }))
   await view.press({ text: '← Tasks' })
   assert.equal(view.find({ text: 'Open Resolflow' }), null)
-  assert.ok(text(view).includes('Status: open'))
+  assert.ok(text(view).includes('Open · High'))
   await view.unmount()
 })
 
@@ -252,7 +252,7 @@ test('workspace: unlinked task offers link and new worktree; link picks a local 
   })
   const view = await mount(panel, { host })
   await view.press({ testId: TASK1 })
-  assert.ok(view.find({ text: 'Not linked to a workspace on this computer.' }))
+  assert.ok(view.find({ text: 'Create a worktree for this task and start your agent in it. You review everything here first.' }))
   await view.press({ text: 'Link existing' })
   assert.ok(view.find({ text: '2 remote, SSH or WSL items are not shown: only this computer is supported.' }))
   await view.select({ label: 'Workspace on this computer' }, 'w_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
@@ -275,7 +275,7 @@ test('workspace: new worktree needs a review step, then one confirmed create', a
   })
   const view = await mount(panel, { host })
   await view.press({ testId: TASK1 })
-  await view.press({ text: 'New worktree' })
+  await view.press({ text: 'Only create a worktree' })
   assert.equal(view.valueOf({ label: 'Worktree name' }), 'rf-3aceebe2')
   await view.select({ label: 'Git project on this computer' }, 'repo:git1')
   await view.press({ text: 'Review' })
@@ -292,7 +292,7 @@ test('workspace: an unsafe name blocks review', async () => {
   const host = bindingHost({ 'binding.get': () => unbound() })
   const view = await mount(panel, { host })
   await view.press({ testId: TASK1 })
-  await view.press({ text: 'New worktree' })
+  await view.press({ text: 'Only create a worktree' })
   await view.select({ label: 'Git project on this computer' }, 'repo:git1')
   await view.type({ label: 'Worktree name' }, 'x; rm -rf ~', { replace: true })
   await assert.rejects(view.press({ text: 'Review' }), /disabled/)
@@ -393,7 +393,7 @@ test('playbook: Cloud stage, gate and evidence are shown read-only; a return sho
               ...detail.data.task,
               id: TASK1,
               playbook: {
-                name: 'Tính năng',
+                name: 'Feature',
                 state,
                 stage: { number: 1, of: 5, name: 'Spec', performer: 'coder', gate: 'member', instructions: 'Write a short spec.', requiredEvidence: ['note'], missingEvidence: ['note'] },
                 stages: [{ name: 'Spec', current: true }, { name: 'Làm', current: false }],
@@ -409,7 +409,7 @@ test('playbook: Cloud stage, gate and evidence are shown read-only; a return sho
   const host = bindingHost({ 'tasks.get': () => answer, 'binding.get': () => unbound() })
   const view = await mount(panel, { host })
   await view.press({ testId: TASK1 })
-  assert.ok(view.find({ text: 'Playbook: Tính năng' }))
+  assert.ok(view.find({ text: 'Playbook: Feature' }))
   assert.ok(view.find({ text: 'In progress' }))
   assert.ok(text(view).includes('1/5 · Spec'))
   assert.ok(text(view).includes('A project member approves'))
@@ -430,5 +430,57 @@ test('playbook: a task without one says so', async () => {
   const view = await mount(panel, { host })
   await view.press({ testId: TASK1 })
   assert.ok(view.find({ text: 'Playbook: none. Resolflow says this task follows no playbook.' }))
+  await view.unmount()
+})
+
+test('quick start: one reviewed click creates the worktree, then starts the agent; not before the setup is confirmed', async () => {
+  const sent: { name: string; input: unknown }[] = []
+  const host = bindingHost({
+    'binding.get': () => unbound(),
+    'binding.create': (input) => {
+      sent.push({ name: 'create', input })
+      return linked(TASK1, 'linked', { state: 'idle', canLaunch: true, canFocus: false, canResume: false })
+    },
+    'agent.launch': (input) => {
+      sent.push({ name: 'launch', input })
+      return linked(TASK1, 'linked', { state: 'running', agent: 'claude', agentState: 'working', canLaunch: false, canFocus: true, canResume: false })
+    }
+  })
+  const view = await mount(panel, { host })
+  await view.press({ testId: TASK1 })
+  assert.equal(view.valueOf({ label: 'Worktree name' }), 'rf-3aceebe2')
+  await assert.rejects(view.press({ text: 'Create worktree & start Claude Code' }), /disabled/)
+  assert.equal(sent.length, 0)
+  await view.toggle({ label: 'Claude Code on this computer has Resolflow MCP set up for “Demo Project”' })
+  assert.ok(text(view).includes('Creates branch and worktree “rf-3aceebe2” in “orca-test-repo”'))
+  await view.press({ text: 'Create worktree & start Claude Code' })
+  assert.deepEqual(sent, [
+    { name: 'create', input: { taskId: TASK1, projectId: 'repo:git1', name: 'rf-3aceebe2' } },
+    { name: 'launch', input: { taskId: TASK1, agent: 'claude', setupConfirmed: true } }
+  ])
+  assert.ok(view.find({ text: 'Focus agent' }))
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('quick start: an unconfirmed worktree creation stops before any agent starts', async () => {
+  let launches = 0
+  const host = bindingHost({
+    'binding.get': () => unbound(),
+    'binding.create': () => ({
+      ok: true,
+      data: { taskId: TASK1, local: NOT_LINKED, binding: null, operation: { kind: 'create-workspace', phase: 'unknown', name: 'rf-3aceebe2', startedAt: '' } }
+    }),
+    'agent.launch': () => {
+      launches += 1
+      return unbound()
+    }
+  })
+  const view = await mount(panel, { host })
+  await view.press({ testId: TASK1 })
+  await view.toggle({ label: 'Claude Code on this computer has Resolflow MCP set up for “Demo Project”' })
+  await view.press({ text: 'Create worktree & start Claude Code' })
+  assert.equal(launches, 0)
+  assert.ok(view.find({ text: 'Check again' }))
   await view.unmount()
 })

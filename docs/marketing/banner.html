@@ -1,0 +1,99 @@
+<!doctype html>
+<!-- Source of docs/images/banner.png (1280×640, also the GitHub social preview).
+     Render: Chrome --headless --screenshot --window-size=1280,640 docs/marketing/banner.html -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Resolflow for Orca</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1280px; height: 640px; overflow: hidden; }
+  body {
+    font-family: -apple-system, "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    color: #f4f6fb;
+    background:
+      radial-gradient(900px 520px at 88% 18%, rgba(99, 102, 241, 0.35), transparent 60%),
+      radial-gradient(700px 480px at 70% 110%, rgba(16, 185, 129, 0.22), transparent 60%),
+      linear-gradient(135deg, #0b1020 0%, #111833 55%, #0d1426 100%);
+    position: relative;
+  }
+  .grid {
+    position: absolute; inset: 0;
+    background-image: linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px);
+    background-size: 40px 40px;
+    mask-image: linear-gradient(90deg, rgba(0,0,0,0.9), rgba(0,0,0,0.2));
+  }
+  .left { position: absolute; left: 72px; top: 52px; width: 600px; }
+  .brand { display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 20px; letter-spacing: 0.2px; }
+  .mark {
+    width: 34px; height: 34px; border-radius: 9px;
+    background: linear-gradient(135deg, #22c55e, #10b981);
+    display: grid; place-items: center; color: #06210f; font-weight: 800; font-size: 20px;
+    box-shadow: 0 6px 18px rgba(16,185,129,0.35);
+  }
+  .brand .for { color: #9aa4c7; font-weight: 500; }
+  h1 { margin-top: 30px; font-size: 46px; line-height: 1.08; letter-spacing: -1.2px; font-weight: 750; white-space: nowrap; }
+  h1 .hl { background: linear-gradient(90deg, #a5b4fc, #6ee7b7); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { margin-top: 18px; font-size: 18px; line-height: 1.5; color: #c3cae3; max-width: 540px; }
+  .feats { margin-top: 24px; display: grid; gap: 10px; }
+  .feat { display: flex; align-items: center; gap: 12px; font-size: 16px; color: #e6e9f5; }
+  .dot { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-size: 14px;
+         background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); }
+  .cta { position: absolute; left: 72px; bottom: 44px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+  .cmd {
+    font-family: "SF Mono", Menlo, monospace; font-size: 13px; color: #e8ecff;
+    background: rgba(10, 14, 30, 0.75); border: 1px solid rgba(165,180,252,0.35);
+    padding: 11px 16px; border-radius: 10px;
+  }
+  .cmd .p { color: #6ee7b7; }
+  .tag { font-size: 14px; color: #9aa4c7; }
+  .row { display: flex; gap: 12px; align-items: center; }
+  .site { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 10px; font-size: 14px; font-weight: 700;
+          color: #06281c; background: linear-gradient(90deg, #6ee7b7, #34d399); box-shadow: 0 8px 24px rgba(52,211,153,0.35); }
+  .tag b { color: #e6e9f5; font-weight: 600; }
+  .shots { position: absolute; right: 48px; top: 36px; width: 540px; height: 568px; }
+  .shot {
+    position: absolute; border-radius: 14px; overflow: hidden; background: #fafafa;
+    box-shadow: 0 30px 80px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.10);
+  }
+  .shot img { display: block; width: 100%; }
+  .shot.back img { margin-top: -150px; }
+  .shot.front img { margin-top: -158px; }
+  .shot.back { background: #1b1b1d; width: 290px; height: 500px; left: 0; top: 52px; transform: rotate(-3deg); opacity: 0.92; }
+  .shot.front { width: 300px; height: 540px; right: 0; top: 0; background: #1b1b1d; }
+  .chip {
+    position: absolute; padding: 8px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
+    background: rgba(17, 24, 51, 0.92); border: 1px solid rgba(255,255,255,0.14); color: #e6e9f5;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.4); display: flex; gap: 8px; align-items: center;
+  }
+  .chip i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+</style>
+</head>
+<body>
+  <div class="grid"></div>
+  <div class="left">
+    <div class="brand"><div class="mark">R</div>Resolflow <span class="for">for Orca</span></div>
+    <h1>Your task board,<br><span class="hl">right next to your agents.</span></h1>
+    <p class="sub">Pick a Resolflow task in Orca, get a fresh worktree and Claude Code on it in one reviewed click, and watch the playbook move in real time.</p>
+    <div class="feats">
+      <div class="feat"><span class="dot">⚡</span>Worktree + agent for any task in one click</div>
+      <div class="feat"><span class="dot">◎</span>Live playbook stage, evidence and reviews from Resolflow</div>
+      <div class="feat"><span class="dot">🔒</span>Token stays in your OS keyring, never with the agent</div>
+    </div>
+  </div>
+  <div class="cta">
+    <div class="row">
+      <div class="cmd"><span class="p">$</span> orca plugin install resolflow/resolflow-for-orca</div>
+      <div class="site">resolflow.ai →</div>
+    </div>
+    <div class="tag">Get started at <b>resolflow.ai</b> · Plugin is open source · Apache-2.0</div>
+  </div>
+  <div class="shots">
+    <div class="shot back"><img src="../images/panel-tasks.png" alt=""></div>
+    <div class="shot front"><img src="../images/panel-task.png" alt=""></div>
+    <div class="chip" style="left:-20px; top:14px"><i style="background:#22c55e"></i>Bug fixed by Claude Code · 2/2 todos</div>
+    <div class="chip" style="right:150px; bottom:-6px"><i style="background:#f59e0b"></i>Spec handed in · Awaiting review</div>
+  </div>
+</body>
+</html>
