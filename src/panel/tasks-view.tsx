@@ -24,15 +24,13 @@ import {
   shell,
   Skeleton,
   Stack,
-  Tab,
-  Tabs,
   Text
 } from 'orca'
 import type { TaskListPage, TaskSummary, TaskView } from '../protocol/requests.ts'
 import { isTrustedLink } from '../security/links.ts'
 import type { ErrorCode } from '../shared/result.ts'
 import { errorText, strings } from './strings.ts'
-import { byUrgency, describeBlocks, inFilter, matches, priorityLabel, priorityTone, statusLabel, statusTone, typeIcon, typeLabel, type TaskFilter } from './look.ts'
+import { byUrgency, describeBlocks, LIST_GROUPS, listGroup, matches, priorityLabel, priorityTone, rowMeta, statusLabel, statusTone, typeIcon, typeLabel, type ListGroup } from './look.ts'
 import { PlaybookSection } from './playbook-view.tsx'
 import { loadBinding, localStatusIsLive, refreshBindingQuietly, resetBinding, WorkspaceSection } from './workspace-view.tsx'
 
@@ -43,7 +41,6 @@ export const loadingMore = atom(false)
 export const selectedTask = atom<string | null>(null)
 export const taskDetail = atom<Load<TaskView>>({ state: 'idle' })
 export const taskQuery = atom('')
-export const taskFilter = atom<TaskFilter>('active')
 /** The task last opened, per Cloud project, so the panel reopens where the person left it. */
 export const lastOpened = atom<{ projectId: string; taskId: string } | null>('lastOpened', null, { persist: 'plugin' })
 const TASK_ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -192,12 +189,12 @@ function openInResolflow(link: string): void {
   if (isTrustedLink(link)) void shell.openExternal(link).catch(() => undefined)
 }
 
-function progress(task: TaskSummary): string | null {
-  return task.todoCount ? strings.todos(task.todosDone ?? 0, task.todoCount) : null
+function notablePriority(p: string | null): boolean {
+  return p !== null && ['critical', 'urgent', 'high'].includes(p)
 }
 
-function describe(task: TaskSummary, workspace: string | undefined): string {
-  return [statusLabel(task.status), priorityLabel(task.priority), progress(task), workspace ? `⎇ ${workspace}` : null].filter(Boolean).join(' · ')
+function progress(task: TaskSummary): string | null {
+  return task.todoCount ? strings.todos(task.todosDone ?? 0, task.todoCount) : null
 }
 
 function Stale({ fetchedAt }: { fetchedAt: number }) {
@@ -226,47 +223,48 @@ function ListView() {
   const { tasks, nextCursor, stale, fetchedAt } = page.value
   const query = read(taskQuery)
   const linked = read(linkedWorkspaces)
-  const counts = { active: 0, done: 0, all: tasks.length }
-  for (const t of tasks) {
-    if (inFilter(t, 'active')) counts.active += 1
-    if (inFilter(t, 'done')) counts.done += 1
-  }
-  const rows = (filter: TaskFilter) => {
-    const shown = tasks.filter((t) => inFilter(t, filter) && matches(t, query)).sort(byUrgency)
-    if (shown.length === 0) {
-      return tasks.length === 0 ? (
-        <EmptyState icon="check" title={strings.noTasks} description={strings.noTasksHint} />
-      ) : (
-        <EmptyState icon="search" title={strings.list.nothingMatches} description={query ? strings.list.tryOther : undefined} />
-      )
-    }
-    return (
-      <List label={strings.tasks}>
-        {shown.map((task) => (
-          <ListItem key={task.id} icon={typeIcon(task.type)} title={task.title} description={describe(task, linked[task.id])} onPress={() => openTask(task.id)} />
-        ))}
-      </List>
-    )
-  }
+  const groups: Record<ListGroup, TaskSummary[]> = { attention: [], progress: [], next: [], finished: [] }
+  for (const t of tasks) if (matches(t, query)) groups[listGroup(t, Boolean(linked[t.id]))].push(t)
+  const open = tasks.filter((t) => listGroup(t) !== 'finished').length
+  const shownCount = LIST_GROUPS.reduce((n, g) => n + groups[g].length, 0)
+  const rows = (group: ListGroup) => (
+    <List label={strings.list.group[group](groups[group].length)}>
+      {groups[group].sort(byUrgency).map((task) => (
+        <ListItem key={task.id} icon={typeIcon(task.type)} title={task.title} description={rowMeta(task, group, linked[task.id])} onPress={() => openTask(task.id)} />
+      ))}
+    </List>
+  )
+  const section = (group: ListGroup) =>
+    groups[group].length ? (
+      <Stack key={group} gap="xs">
+        <Text size="xs" weight="semibold" muted>
+          {strings.list.group[group](groups[group].length)}
+        </Text>
+        {rows(group)}
+      </Stack>
+    ) : null
   return (
-    <Stack gap="sm">
+    <Stack gap="md">
       <Row justify="between" align="center">
-        <Text weight="semibold">{strings.list.heading(counts.active)}</Text>
-        <IconButton icon="refresh" label={strings.refresh} variant="ghost" onPress={() => loadTasks(true)} />
+        <Text weight="semibold">{strings.list.heading(open)}</Text>
+        <IconButton icon="refresh" label={strings.refresh} variant="ghost" size="sm" onPress={() => loadTasks(true)} />
       </Row>
       {stale ? <Stale fetchedAt={fetchedAt} /> : null}
-      <Input label={strings.list.search} labelHidden type="search" placeholder={strings.list.searchPlaceholder} value={query} onChange={(v) => set(taskQuery, v)} />
-      <Tabs label={strings.list.filter} value={read(taskFilter)} onChange={(v) => set(taskFilter, v as TaskFilter)}>
-        <Tab value="active" label={strings.list.tab.active(counts.active)}>
-          {rows('active')}
-        </Tab>
-        <Tab value="done" label={strings.list.tab.done(counts.done)}>
-          {rows('done')}
-        </Tab>
-        <Tab value="all" label={strings.list.tab.all(counts.all)}>
-          {rows('all')}
-        </Tab>
-      </Tabs>
+      {tasks.length > 0 ? (
+        <Input label={strings.list.search} labelHidden type="search" placeholder={strings.list.searchPlaceholder} value={query} onChange={(v) => set(taskQuery, v)} />
+      ) : null}
+      {tasks.length === 0 ? <EmptyState icon="check" title={strings.noTasks} description={strings.noTasksHint} /> : null}
+      {tasks.length > 0 && shownCount === 0 ? (
+        <EmptyState icon="search" title={strings.list.nothingMatches} description={query ? strings.list.tryOther : undefined} />
+      ) : null}
+      {section('attention')}
+      {section('progress')}
+      {section('next')}
+      {groups.finished.length ? (
+        <Collapsible title={strings.list.group.finished(groups.finished.length)} defaultOpen={query.trim().length > 0}>
+          {rows('finished')}
+        </Collapsible>
+      ) : null}
       {nextCursor ? (
         <Button variant="outline" disabled={read(loadingMore)} onPress={loadMore}>
           {read(loadingMore) ? strings.loading : strings.loadMore}
@@ -333,17 +331,19 @@ function TaskDetailBody({ view }: { view: TaskView }) {
             {strings.cloudStatus}
           </Text>
           <Badge tone={statusTone(task.status)}>{statusLabel(task.status)}</Badge>
-          {task.priority ? <Badge tone={priorityTone(task.priority)}>{priorityLabel(task.priority) as string}</Badge> : null}
-          {task.type ? <Badge tone="neutral">{typeLabel(task.type) as string}</Badge> : null}
+          {notablePriority(task.priority) ? <Badge tone={priorityTone(task.priority)}>{priorityLabel(task.priority) as string}</Badge> : null}
+          <Text muted size="xs">
+            {[typeLabel(task.type), total > 0 ? strings.todos(done, total) : null].filter(Boolean).join(' · ')}
+          </Text>
         </Row>
-        {total > 0 ? <Progress label={strings.todos(done, total)} value={Math.round((done / total) * 100)} /> : null}
+        {done > 0 ? <Progress label={strings.todos(done, total)} labelHidden value={Math.round((done / total) * 100)} /> : null}
       </Stack>
       <WorkspaceSection taskId={task.id} projectId={view.projectId} projectName={view.projectName} />
-      <Card title={strings.detail.playbook}>
-        <PlaybookSection playbook={task.playbook} fetchedAt={view.fetchedAt} />
-      </Card>
       <Card title={strings.field.description}>
         <Description text={task.description} />
+      </Card>
+      <Card title={strings.detail.playbook}>
+        <PlaybookSection playbook={task.playbook} fetchedAt={view.fetchedAt} />
       </Card>
       <Collapsible title={strings.detail.details}>
         <KeyValue
@@ -356,7 +356,7 @@ function TaskDetailBody({ view }: { view: TaskView }) {
           ]}
         />
       </Collapsible>
-      <Button variant="outline" icon="open-external" onPress={() => openInResolflow(view.link)}>
+      <Button variant="ghost" icon="open-external" onPress={() => openInResolflow(view.link)}>
         {strings.openInResolflow}
       </Button>
       {view.deepLink ? null : (

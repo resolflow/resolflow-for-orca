@@ -16,7 +16,7 @@ Everything happens in Orca's sidebar, next to the agent doing the work:
 <img src="docs/images/orca-window.png" alt="Orca with the Resolflow panel connected in the right sidebar while Claude Code works on a Resolflow task in its own worktree" width="880">
 
 <p>
-<img src="docs/images/panel-tasks.png" alt="Task list: search, Active/Done tabs, priorities and the linked worktree of each task" width="300">
+<img src="docs/images/panel-tasks.png" alt="Task list grouped by what needs doing: needs attention, in progress, up next; each row shows only priority, todos and the linked worktree" width="300">
 &nbsp;
 <img src="docs/images/panel-task.png" alt="Task detail: the Claude Code session of the task, its worktree, and the playbook stage awaiting review" width="300">
 </p>

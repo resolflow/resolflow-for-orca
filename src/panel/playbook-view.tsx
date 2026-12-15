@@ -2,7 +2,7 @@
 // Read-only view of the task's Cloud playbook (FR-04). Everything here is what Cloud reported in
 // the last `get_task_by_id`: the panel never computes a stage, an approval or a next step, and
 // there are no approve/advance buttons. Reviews and approvals happen in Resolflow.
-import { Badge, Callout, KeyValue, Row, Stack, Text } from 'orca'
+import { Badge, Callout, Collapsible, KeyValue, Row, Stack, Text } from 'orca'
 import type { TaskPlaybook } from '../protocol/requests.ts'
 import { strings } from './strings.ts'
 
@@ -27,12 +27,26 @@ export function PlaybookSection({ playbook, fetchedAt }: { playbook: TaskPlayboo
   }
   const { stage } = playbook
   const position = stage && stage.number !== null && stage.of !== null ? strings.playbook.position(stage.number, stage.of) : null
+  const extra = [
+    ...(stage ? [{ label: strings.playbook.required, value: stage.requiredEvidence.length ? stage.requiredEvidence.join(', ') : strings.none }] : []),
+    ...(playbook.lastDecision ? [{ label: strings.playbook.lastDecision, value: playbook.lastDecision }] : []),
+    ...(playbook.delegatedTo ? [{ label: strings.playbook.delegatedTo, value: playbook.delegatedTo }] : [])
+  ]
   return (
     <Stack gap="sm">
       <Row gap="sm" align="center" wrap>
-        <Text weight="semibold">{strings.playbook.title(playbook.name)}</Text>
+        <Text weight="semibold">{playbook.name}</Text>
         <Badge tone={stateTone(playbook.state)}>{strings.playbook.state(playbook.state)}</Badge>
       </Row>
+      {playbook.stages.length ? (
+        <Row gap="xs" wrap>
+          {playbook.stages.map((s, i) => (
+            <Badge key={`${i}-${s.name}`} tone={s.current ? 'accent' : 'neutral'}>
+              {`${i + 1}. ${s.name}${s.current ? ' ←' : ''}`}
+            </Badge>
+          ))}
+        </Row>
+      ) : null}
       {playbook.returnedReason ? (
         <Callout tone="danger" icon="warning">
           <Stack gap="xs">
@@ -48,15 +62,9 @@ export function PlaybookSection({ playbook, fetchedAt }: { playbook: TaskPlayboo
             { label: strings.playbook.performer, value: stage.performer ?? strings.unavailable },
             { label: strings.playbook.gate, value: strings.playbook.gateText(stage.gate) },
             {
-              label: strings.playbook.required,
-              value: stage.requiredEvidence.length ? stage.requiredEvidence.join(', ') : strings.none
-            },
-            {
               label: strings.playbook.missing,
               value: stage.missingEvidence.length ? stage.missingEvidence.join(', ') : strings.playbook.nothingMissing
-            },
-            ...(playbook.lastDecision ? [{ label: strings.playbook.lastDecision, value: playbook.lastDecision }] : []),
-            ...(playbook.delegatedTo ? [{ label: strings.playbook.delegatedTo, value: playbook.delegatedTo }] : [])
+            }
           ]}
         />
       ) : (
@@ -64,22 +72,20 @@ export function PlaybookSection({ playbook, fetchedAt }: { playbook: TaskPlayboo
           {strings.playbook.noStage}
         </Text>
       )}
-      {stage?.instructions ? (
-        <Stack gap="xs">
-          <Text muted size="xs">
-            {strings.playbook.instructions}
-          </Text>
-          <Text>{stage.instructions}</Text>
-        </Stack>
-      ) : null}
-      {playbook.stages.length ? (
-        <Row gap="xs" wrap>
-          {playbook.stages.map((s, i) => (
-            <Badge key={`${i}-${s.name}`} tone={s.current ? 'accent' : 'neutral'}>
-              {`${i + 1}. ${s.name}${s.current ? ' ←' : ''}`}
-            </Badge>
-          ))}
-        </Row>
+      {stage?.instructions || extra.length ? (
+        <Collapsible title={strings.playbook.more}>
+          <Stack gap="sm">
+            {extra.length ? <KeyValue items={extra} /> : null}
+            {stage?.instructions ? (
+              <Stack gap="xs">
+                <Text muted size="xs">
+                  {strings.playbook.instructions}
+                </Text>
+                <Text>{stage.instructions}</Text>
+              </Stack>
+            ) : null}
+          </Stack>
+        </Collapsible>
       ) : null}
       <Text muted size="xs">
         {strings.playbook.readOnly(new Date(fetchedAt).toLocaleTimeString())}
