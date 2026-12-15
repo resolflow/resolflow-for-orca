@@ -136,9 +136,9 @@ no Resolflow tools, it says so and stops.
 ## Update, roll back, uninstall
 
 ```sh
-orca plugin update <plugin-key>                         # newest version tag; Orca asks again if access changes
-orca plugin install resolflow/resolflow-for-orca@v0.1.0 # a specific version (also to roll back)
-orca plugin uninstall <plugin-key>                      # find the key with: orca plugin list
+orca plugin update resolflow.resolflow-for-orca              # newest version tag; Orca asks again if access changes
+orca plugin install resolflow/resolflow-for-orca@v0.1.0      # a specific version (also to roll back)
+orca plugin uninstall resolflow.resolflow-for-orca
 ```
 
 Before uninstalling, click **Disconnect** to delete the token from the keyring, and revoke it in
@@ -177,7 +177,7 @@ Resolflow tasks. A running agent keeps running.
 | The agent says it has no Resolflow tools | See [Agent setup](#agent-setup). |
 | Orca says `approval_required` | Orca needs your approval of the plugin's access. Read the list and approve with the printed fingerprint. |
 
-Logs: `orca plugin logs <plugin-key>`. They never contain the token.
+Logs: `orca plugin logs resolflow.resolflow-for-orca`. They never contain the token.
 
 ## Security
 
