@@ -47,12 +47,37 @@ export const priorityTone = (p: string | null): Tone => (p ? (PRIORITY[p]?.tone 
 export const typeLabel = (t: string | null) => (t ? (TYPE[t]?.label ?? t) : null)
 export const typeIcon = (t: string | null): IconName => (t ? (TYPE[t]?.icon ?? 'file-text') : 'file-text')
 
-export type TaskFilter = 'active' | 'done' | 'all'
+/**
+ * Where a task sits in the list, by what the person should do with it:
+ * - attention: waiting on a person (review) or stuck (blocked)
+ * - progress: being worked on, in Cloud or in a worktree on this computer
+ * - next: still to start
+ * - finished: done, closed or cancelled (shown folded)
+ * Unknown statuses count as still to start, never as finished.
+ */
+export type ListGroup = 'attention' | 'progress' | 'next' | 'finished'
+export const LIST_GROUPS: readonly ListGroup[] = ['attention', 'progress', 'next', 'finished']
 
-export function inFilter(task: TaskSummary, filter: TaskFilter): boolean {
+const ATTENTION = new Set(['review', 'in_review', 'needs_review', 'blocked'])
+
+export function listGroup(task: TaskSummary, hasWorktree = false): ListGroup {
   const group = STATUS[task.status]?.group ?? 'active'
-  if (filter === 'all') return true
-  return group === filter
+  if (group !== 'active') return 'finished'
+  if (ATTENTION.has(task.status)) return 'attention'
+  if (task.status === 'in_progress' || hasWorktree) return 'progress'
+  return 'next'
+}
+
+/** The one line under a task title: only what is not already clear from its group. */
+export function rowMeta(task: TaskSummary, group: ListGroup, worktree?: string): string | undefined {
+  const parts: string[] = []
+  const impliedStatus = group === 'next' ? ['draft', 'open', 'todo'] : group === 'progress' ? ['in_progress', 'open', 'todo'] : []
+  if (!impliedStatus.includes(task.status)) parts.push(statusLabel(task.status))
+  const rank = PRIORITY[task.priority ?? '']?.rank
+  if (group !== 'finished' && rank !== undefined && rank <= 1) parts.push(priorityLabel(task.priority) as string)
+  if (task.todoCount) parts.push(`${task.todosDone ?? 0}/${task.todoCount} todos`)
+  if (worktree) parts.push(`⎇ ${worktree}`)
+  return parts.length ? parts.join(' · ') : undefined
 }
 
 /** Work in progress first, then by priority, then by title: what to pick up next is on top. */

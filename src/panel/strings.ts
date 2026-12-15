@@ -45,14 +45,14 @@ export const strings = {
     heading: (active: number) => `Tasks · ${active} open`,
     search: 'Search tasks',
     searchPlaceholder: 'Search tasks…',
-    filter: 'Show',
-    tab: {
-      active: (n: number) => `Active ${n}`,
-      done: (n: number) => `Done ${n}`,
-      all: (n: number) => `All ${n}`
+    group: {
+      attention: (n: number) => `Needs attention · ${n}`,
+      progress: (n: number) => `In progress · ${n}`,
+      next: (n: number) => `Up next · ${n}`,
+      finished: (n: number) => `Done & closed · ${n}`
     },
     nothingMatches: 'No matching tasks',
-    tryOther: 'Try another word or tab.',
+    tryOther: 'Try another word.',
     updated: 'Updated'
   },
   detail: {
@@ -70,7 +70,6 @@ export const strings = {
   cancel: 'Cancel',
   playbook: {
     none: 'Playbook: none. Resolflow says this task follows no playbook.',
-    title: (name: string) => `Playbook: ${name}`,
     state: (state: string) =>
       ({ working: 'In progress', awaiting_review: 'Awaiting review', in_review: 'In review', returned: 'Returned', approved: 'Approved', done: 'Done' } as Record<string, string>)[state] ?? state,
     position: (n: number, of: number) => `${n}/${of}`,
@@ -89,7 +88,8 @@ export const strings = {
     returned: 'Sent back by a reviewer',
     noStage: 'Resolflow did not report a current stage.',
     instructions: 'Stage instructions (from Resolflow)',
-    readOnly: (time: string) => `As Resolflow reported at ${time}. Hand-ins, reviews and approvals happen in Resolflow; Refresh to update.`
+    more: 'Stage details',
+    readOnly: (time: string) => `As of ${time}. Reviews and approvals happen in Resolflow.`
   },
   agent: {
     localStatus: 'Local session status',
@@ -126,8 +126,7 @@ export const strings = {
       'The agent reaches Resolflow through its own MCP setup, never this panel’s token. Run the command from the project’s Connect agent tab once per repository (worktrees share it), or add -s user to set it up once for this computer. If it is missing or for another project, the agent is told to stop.',
     permissionNotice:
       'Orca starts the agent with your Orca agent settings, including its permission mode. If Orca is set to skip permission prompts, the agent first asks you to accept that: read it before you answer. This plugin never turns approvals off.',
-    boundary:
-      'Local status only. Starting, stopping or finishing an agent never changes the task in Resolflow: the agent reports through Resolflow itself, and reviews happen there.',
+    boundary: 'Local only: the agent never changes the task here. It reports to Resolflow itself.',
     unknownLaunch: 'Orca did not confirm whether the agent started. Check again before starting another one.',
     failed: (code?: string) => `The agent did not start${code ? ` (${code})` : ''}.`
   },

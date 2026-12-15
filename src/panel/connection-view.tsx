@@ -77,18 +77,12 @@ function open(url: string) {
   void shell.openExternal(url).catch(() => undefined)
 }
 
-export function ConnectionStrip({ load }: { load: ConnectionLoad }) {
-  const label =
-    load.state === 'checking' ? strings.connectionState.checking : strings.connectionState[load.view.state]
+/** The connection state as one badge, shown next to the panel title. */
+export function ConnectionBadge() {
+  const load = read(connection)
+  const label = load.state === 'checking' ? strings.connectionState.checking : strings.connectionState[load.view.state]
   const tone = load.state === 'ready' && load.view.state === 'connected' ? 'success' : load.state === 'ready' && load.view.state === 'offline' ? 'warning' : 'neutral'
-  return (
-    <Row justify="between">
-      <Text muted size="sm">
-        {strings.cloudStatus}
-      </Text>
-      <Badge tone={tone}>{label}</Badge>
-    </Row>
-  )
+  return <Badge tone={tone}>{label}</Badge>
 }
 
 function ConnectForm({ secretProtection }: { secretProtection: SecretProtection }) {
@@ -143,7 +137,7 @@ function ConnectedCard({ view }: { view: Extract<ConnectionView, { state: 'conne
         <Text muted size="xs">
           {strings.connectedMeta(strings.credential[view.credential])}
         </Text>
-        <Button variant="ghost" tone="danger" size="sm" disabled={busy} onPress={disconnect}>
+        <Button variant="ghost" size="sm" disabled={busy} onPress={disconnect}>
           {strings.disconnect}
         </Button>
       </Row>
@@ -161,7 +155,6 @@ export function ConnectionSection({ secretProtection }: { secretProtection: Secr
   const error = read(connectError)
   return (
     <Stack gap="sm">
-      <ConnectionStrip load={load} />
       {load.state === 'ready' && load.view.state === 'disconnected' && load.view.reason ? (
         <Callout tone="warning" icon="warning">
           <Text>{strings.disconnectReason[load.view.reason]}</Text>

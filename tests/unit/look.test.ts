@@ -2,7 +2,7 @@
 // Panel presentation helpers: labels never guess, ordering puts current work first, text stays text.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { byUrgency, describeBlocks, inFilter, matches, priorityLabel, statusLabel } from '../../src/panel/look.ts'
+import { byUrgency, describeBlocks, listGroup, matches, priorityLabel, rowMeta, statusLabel } from '../../src/panel/look.ts'
 
 const t = (id: string, status: string, priority: string | null, title = id) =>
   ({ id, title, status, priority, type: 'bug', todoCount: null, todosDone: null, dueDate: null })
@@ -20,11 +20,15 @@ test('work in progress first, then priority, then title', () => {
   assert.deepEqual(sorted.map((x) => x.id), ['c', 'b', 'd', 'a'])
 })
 
-test('filters: cancelled tasks are neither active nor done; search by title or id prefix', () => {
-  assert.equal(inFilter(t('x', 'cancelled', null), 'active'), false)
-  assert.equal(inFilter(t('x', 'cancelled', null), 'done'), false)
-  assert.equal(inFilter(t('x', 'done', null), 'done'), true)
-  assert.equal(inFilter(t('x', 'weird', null), 'active'), true)
+test('groups by what to do next; search by title or id prefix', () => {
+  assert.equal(listGroup(t('x', 'cancelled', null)), 'finished')
+  assert.equal(listGroup(t('x', 'done', null)), 'finished')
+  assert.equal(listGroup(t('x', 'needs_review', null)), 'attention')
+  assert.equal(listGroup(t('x', 'blocked', null)), 'attention')
+  assert.equal(listGroup(t('x', 'in_progress', null)), 'progress')
+  assert.equal(listGroup(t('x', 'open', null), true), 'progress', 'a task with a worktree here is in progress')
+  assert.equal(listGroup(t('x', 'open', null)), 'next')
+  assert.equal(listGroup(t('x', 'weird', null)), 'next', 'unknown status is never hidden as finished')
   assert.ok(matches(t('ba52d047', 'open', null, 'Reject malformed JSON'), 'json'))
   assert.ok(matches(t('ba52d047', 'open', null, 'x'), 'ba52'))
   assert.ok(!matches(t('ba52d047', 'open', null, 'x'), 'zzz'))
@@ -40,4 +44,13 @@ test('description blocks: headings and bullets recognised, markup left as plain 
     { kind: 'bullet', text: 'done' }
   ])
   assert.equal(describeBlocks('x\n'.repeat(500)).length, 80)
+})
+
+test('row meta shows only what the group does not already say', () => {
+  const task = { ...t('x', 'open', 'medium'), todoCount: 3, todosDone: 1 }
+  assert.equal(rowMeta(task, 'next'), '1/3 todos')
+  assert.equal(rowMeta({ ...task, priority: 'high' }, 'next', 'rf-x'), 'High · 1/3 todos · ⎇ rf-x')
+  assert.equal(rowMeta({ ...task, status: 'needs_review', priority: 'critical' }, 'attention'), 'Needs review · Critical · 1/3 todos')
+  assert.equal(rowMeta({ ...task, status: 'weird', todoCount: null }, 'next'), 'weird')
+  assert.equal(rowMeta({ ...task, todoCount: null }, 'next'), undefined)
 })

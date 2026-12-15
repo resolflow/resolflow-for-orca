@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // The Resolflow sidebar panel. Presentation and user intent only: it never talks to the network
 // (Orca's panel has none); everything goes through the plugin's own worker.
-import { atom, Button, Callout, Heading, plugin, read, Separator, set, Stack, Text, type PanelContext } from 'orca'
+import { atom, Button, Callout, Heading, plugin, read, Row, Separator, set, Stack, Text, type PanelContext } from 'orca'
 import type { AppStatus, ConnectionView } from '../protocol/requests.ts'
-import { ConnectionSection, loadConnection, onConnectionChange } from './connection-view.tsx'
+import { ConnectionBadge, ConnectionSection, loadConnection, onConnectionChange } from './connection-view.tsx'
 import { strings } from './strings.ts'
 import { loadTasks, resetTasks, restoreLastOpened, startAutoRefresh, TasksSection } from './tasks-view.tsx'
 
@@ -58,7 +58,10 @@ export default function Panel() {
   const secretProtection = currentStatus.state === 'ready' ? currentStatus.value.host.secretProtection : 'unknown'
   return (
     <Stack gap="md">
-      <Heading>{strings.title}</Heading>
+      <Row justify="between" align="center">
+        <Heading>{strings.title}</Heading>
+        <ConnectionBadge />
+      </Row>
       <ConnectionSection secretProtection={secretProtection} />
       {shownProject ? (
         <>
