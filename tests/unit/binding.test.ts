@@ -72,7 +72,7 @@ function fakeOrca(options: { create?: (params: Row) => Promise<unknown> | unknow
 
 function harness(orca = fakeOrca(), { connected = true, stale = false } = {}) {
   const storage = memoryStore()
-  const state = { generation: 1, connected, stale, taskExists: true, status: 'open' }
+  const state = { generation: 1, connected, stale, taskExists: true, status: 'open', clock: Date.parse('2026-12-15T10:00:00Z') }
   const connection = {
     get generation() { return state.generation },
     async status() {
@@ -94,7 +94,7 @@ function harness(orca = fakeOrca(), { connected = true, stale = false } = {}) {
     agents: createAgentHost(orca.host),
     connection,
     tasks,
-    now: () => new Date('2026-12-15T10:00:00Z'),
+    now: () => new Date(state.clock),
     newId: () => `op-${++n}`
   })
   return { service, storage, orca, state }
@@ -373,7 +373,7 @@ test('T16: start Claude Code in the bound workspace with the fixed prompt; statu
 })
 
 test('T18: a running agent is focused, not launched again; a stopped one is resumed by session id', async () => {
-  const { service, orca } = harness()
+  const { service, orca, state: harnessState } = harness()
   await service.link(TASK, await K('ws-main'))
   await service.launch(TASK, 'claude', true)
   await assert.rejects(service.launch(TASK, 'claude', true), { code: 'conflict' })
@@ -383,6 +383,9 @@ test('T18: a running agent is focused, not launched again; a stopped one is resu
   assert.equal(orca.launchCount, 1)
 
   orca.agents.splice(0)
+  const early = await service.view(TASK)
+  assert.equal(early.local.state, 'launching', 'unlisted right after start counts as starting')
+  harnessState.clock += 61_000
   const ended = await service.view(TASK)
   assert.equal(ended.local.state, 'ended')
   assert.equal(ended.local.canResume, true)
@@ -394,9 +397,10 @@ test('T18: a running agent is focused, not launched again; a stopped one is resu
 
 test('T18: no resume without a known session id; a new launch is offered instead', async () => {
   const orca = fakeOrca({ launch: () => ({ terminalId: 'term-x' }) })
-  const { service } = harness(orca)
+  const { service, state } = harness(orca)
   await service.link(TASK, await K('ws-main'))
   await service.launch(TASK, 'claude', true)
+  state.clock += 61_000
   const view = await service.view(TASK)
   assert.equal(view.local.state, 'ended', 'Orca does not list the terminal')
   assert.equal(view.local.canResume, false)
@@ -438,7 +442,7 @@ test('T17: closed task, unlinked task or missing workspace refuse to start; no C
 })
 
 test('T19: the agent ending only changes local status', async () => {
-  const { service, orca } = harness()
+  const { service, orca, state } = harness()
   await service.link(TASK, await K('ws-main'))
   await service.launch(TASK, 'claude', true)
   orca.agents[0].state = 'done'
@@ -446,6 +450,7 @@ test('T19: the agent ending only changes local status', async () => {
   assert.equal(done.local.state, 'waiting')
   assert.equal(done.local.agentState, 'done')
   orca.agents.splice(0)
+  state.clock += 61_000
   assert.equal((await service.view(TASK)).local.state, 'ended')
   assert.ok(orca.calls.every((c) => !['agent.launch'].includes(c.method) || c.params.agent === 'claude'))
 })

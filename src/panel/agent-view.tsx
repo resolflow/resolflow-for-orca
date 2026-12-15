@@ -3,7 +3,7 @@
 // Local status is shown apart from Cloud status and never changes the task in Resolflow.
 // Starting needs the person to confirm the agent's own Resolflow MCP setup; the exact prompt
 // (task id + project id, nothing else) is shown before they press Start.
-import { atom, Badge, Button, Checkbox, Code, Row, Select, set, read, Stack, Text, plugin } from 'orca'
+import { atom, Badge, Button, Callout, Checkbox, Code, Row, Select, set, read, Stack, Text, plugin } from 'orca'
 import { SUPPORTED_AGENTS, taskPrompt } from '../host/agents.ts'
 import type { BindingView } from '../protocol/requests.ts'
 import type { ErrorCode, Result } from '../shared/result.ts'
@@ -106,6 +106,9 @@ export function AgentSection({
           <Text muted size="xs">
             {strings.agent.setupHelp}
           </Text>
+          <Callout tone="warning" icon="warning">
+            <Text size="xs">{strings.agent.permissionNotice}</Text>
+          </Callout>
           <Button
             icon="agent"
             disabled={busy || !confirmed}

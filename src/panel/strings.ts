@@ -82,6 +82,8 @@ export const strings = {
     confirmSetup: (agent: string, project: string) => `${agent} on this computer has Resolflow MCP set up for “${project}”`,
     setupHelp:
       'The agent reaches Resolflow through its own MCP setup, not this panel’s token. Set it up once with a project token from the project’s Connect agent tab. If it is missing or for another project, the agent is told to stop.',
+    permissionNotice:
+      'Orca starts the agent with your Orca agent settings, including its permission mode. If Orca is set to skip permission prompts, the agent first asks you to accept that: read it before you answer. This plugin never turns approvals off.',
     boundary:
       'Local status only. Starting, stopping or finishing an agent never changes the task in Resolflow: the agent reports through Resolflow itself, and reviews happen there.',
     unknownLaunch: 'Orca did not confirm whether the agent started. Check again before starting another one.',

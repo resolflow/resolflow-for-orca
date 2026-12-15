@@ -51,6 +51,12 @@ export type LocalView = {
   reason?: string
 }
 
+/**
+ * Orca lists a new agent's terminal a moment after agent.launch returns (seen on 1.4.310: about a
+ * second). Until then an unlisted terminal of a fresh start counts as starting, not ended.
+ */
+export const LAUNCH_GRACE_MS = 60_000
+
 /** Cloud statuses where starting an agent makes no sense. */
 const CLOSED_STATUSES = new Set(['done', 'completed', 'cancelled', 'canceled', 'archived'])
 
@@ -183,6 +189,9 @@ export function createBindingService({ store, host, connection, tasks, agents, n
     if (elsewhere?.terminalId) {
       await store.setSession(projectId, taskId, { ...session, terminalId: elsewhere.terminalId })
       return { state: elsewhere.state === 'working' ? 'running' : 'waiting', agent: session.agent, agentState: elsewhere.state, since: session.startedAt, canLaunch: false, canFocus: true, canResume: false }
+    }
+    if (!failed && now().getTime() - Date.parse(session.startedAt) < LAUNCH_GRACE_MS) {
+      return { state: 'launching', agent: session.agent, since: session.startedAt, canLaunch: false, canFocus: true, canResume: false }
     }
     return {
       state: failed ? 'failed' : 'ended',
