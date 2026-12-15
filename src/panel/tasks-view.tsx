@@ -6,23 +6,33 @@ import {
   Badge,
   Button,
   Callout,
+  Card,
+  Collapsible,
   EmptyState,
+  Heading,
+  IconButton,
+  Input,
   KeyValue,
   List,
   ListItem,
   plugin,
+  Progress,
   read,
+  RelativeTime,
   Row,
   set,
   shell,
   Skeleton,
   Stack,
+  Tab,
+  Tabs,
   Text
 } from 'orca'
 import type { TaskListPage, TaskSummary, TaskView } from '../protocol/requests.ts'
 import { isTrustedLink } from '../security/links.ts'
 import type { ErrorCode } from '../shared/result.ts'
 import { errorText, strings } from './strings.ts'
+import { byUrgency, describeBlocks, inFilter, matches, priorityLabel, priorityTone, statusLabel, statusTone, typeIcon, typeLabel, type TaskFilter } from './look.ts'
 import { PlaybookSection } from './playbook-view.tsx'
 import { loadBinding, localStatusIsLive, refreshBindingQuietly, resetBinding, WorkspaceSection } from './workspace-view.tsx'
 
@@ -32,6 +42,37 @@ export const taskPage = atom<Load<TaskListPage>>({ state: 'idle' })
 export const loadingMore = atom(false)
 export const selectedTask = atom<string | null>(null)
 export const taskDetail = atom<Load<TaskView>>({ state: 'idle' })
+export const taskQuery = atom('')
+export const taskFilter = atom<TaskFilter>('active')
+/** The task last opened, per Cloud project, so the panel reopens where the person left it. */
+export const lastOpened = atom<{ projectId: string; taskId: string } | null>('lastOpened', null, { persist: 'plugin' })
+const TASK_ID = /^[A-Za-z0-9_-]{1,64}$/
+
+/** Reopens the task last opened in this Cloud project, if any. */
+export function restoreLastOpened(projectId: string): void {
+  const last = read(lastOpened)
+  if (last && last.projectId === projectId && TASK_ID.test(last.taskId)) void openTask(last.taskId)
+}
+
+function remember(taskId: string | null): void {
+  const page = read(taskDetail)
+  const projectId = page.state === 'ready' ? page.value.projectId : null
+  set(lastOpened, taskId && projectId ? { projectId, taskId } : null)
+}
+/** Task id → name of the local workspace linked to it (local data only). */
+export const linkedWorkspaces = atom<Record<string, string>>({})
+
+async function loadLinked(): Promise<void> {
+  try {
+    const answer = await plugin.request('workspaces.choices', undefined, { timeoutMs: 20_000 })
+    if (!answer.ok) return
+    const map: Record<string, string> = {}
+    for (const w of answer.data.workspaces) if (w.boundTaskId) map[w.boundTaskId] = w.name
+    set(linkedWorkspaces, map)
+  } catch {
+    // Local hint only; the list works without it.
+  }
+}
 
 /** Ignore answers that belong to an older load (switch, refresh or reset in between). */
 let listRun = 0
@@ -44,12 +85,15 @@ export function resetTasks(): void {
   set(selectedTask, null)
   set(taskDetail, { state: 'idle' })
   set(loadingMore, false)
+  set(taskQuery, '')
+  set(linkedWorkspaces, {})
   resetBinding()
 }
 
 /** `quiet` keeps the current list on screen while it reloads (background refresh). */
 export async function loadTasks(refresh = false, quiet = false): Promise<void> {
   const run = ++listRun
+  void loadLinked()
   const shown = read(taskPage)
   if (quiet && shown.state === 'ready' && shown.value.nextCursor === null) {
     try {
@@ -102,6 +146,8 @@ export async function openTask(id: string, refresh = false): Promise<void> {
     const answer = await plugin.request('tasks.get', { id, refresh }, { timeoutMs: 30_000 })
     if (run !== detailRun) return
     set(taskDetail, answer.ok ? { state: 'ready', value: answer.data } : { state: 'error', code: answer.error.code })
+    if (answer.ok) remember(id)
+    else if (answer.error.code === 'not_found' || answer.error.code === 'forbidden') set(lastOpened, null)
   } catch {
     if (run === detailRun) set(taskDetail, { state: 'error', code: 'unknown' })
   }
@@ -134,10 +180,12 @@ export function startAutoRefresh(visible: () => boolean, now: () => number = Dat
 }
 
 function closeTask(): void {
+  set(lastOpened, null)
   detailRun += 1
   set(selectedTask, null)
   set(taskDetail, { state: 'idle' })
   resetBinding()
+  void loadLinked()
 }
 
 function openInResolflow(link: string): void {
@@ -148,8 +196,8 @@ function progress(task: TaskSummary): string | null {
   return task.todoCount ? strings.todos(task.todosDone ?? 0, task.todoCount) : null
 }
 
-function describe(task: TaskSummary): string {
-  return [strings.status(task.status), strings.priority(task.priority), progress(task)].filter(Boolean).join(' · ')
+function describe(task: TaskSummary, workspace: string | undefined): string {
+  return [statusLabel(task.status), priorityLabel(task.priority), progress(task), workspace ? `⎇ ${workspace}` : null].filter(Boolean).join(' · ')
 }
 
 function Stale({ fetchedAt }: { fetchedAt: number }) {
@@ -176,29 +224,57 @@ function ListView() {
     )
   }
   const { tasks, nextCursor, stale, fetchedAt } = page.value
-  return (
-    <Stack gap="sm">
-      <Row justify="between">
-        <Text weight="semibold">{strings.tasks}</Text>
-        <Button variant="ghost" icon="refresh" onPress={() => loadTasks(true)}>
-          {strings.refresh}
-        </Button>
-      </Row>
-      {stale ? <Stale fetchedAt={fetchedAt} /> : null}
-      {tasks.length === 0 ? (
+  const query = read(taskQuery)
+  const linked = read(linkedWorkspaces)
+  const counts = { active: 0, done: 0, all: tasks.length }
+  for (const t of tasks) {
+    if (inFilter(t, 'active')) counts.active += 1
+    if (inFilter(t, 'done')) counts.done += 1
+  }
+  const rows = (filter: TaskFilter) => {
+    const shown = tasks.filter((t) => inFilter(t, filter) && matches(t, query)).sort(byUrgency)
+    if (shown.length === 0) {
+      return tasks.length === 0 ? (
         <EmptyState icon="check" title={strings.noTasks} description={strings.noTasksHint} />
       ) : (
-        <List label={strings.tasks}>
-          {tasks.map((task) => (
-            <ListItem key={task.id} icon="file-text" title={task.title} description={describe(task)} onPress={() => openTask(task.id)} />
-          ))}
-        </List>
-      )}
+        <EmptyState icon="search" title={strings.list.nothingMatches} description={query ? strings.list.tryOther : undefined} />
+      )
+    }
+    return (
+      <List label={strings.tasks}>
+        {shown.map((task) => (
+          <ListItem key={task.id} icon={typeIcon(task.type)} title={task.title} description={describe(task, linked[task.id])} onPress={() => openTask(task.id)} />
+        ))}
+      </List>
+    )
+  }
+  return (
+    <Stack gap="sm">
+      <Row justify="between" align="center">
+        <Text weight="semibold">{strings.list.heading(counts.active)}</Text>
+        <IconButton icon="refresh" label={strings.refresh} variant="ghost" onPress={() => loadTasks(true)} />
+      </Row>
+      {stale ? <Stale fetchedAt={fetchedAt} /> : null}
+      <Input label={strings.list.search} labelHidden type="search" placeholder={strings.list.searchPlaceholder} value={query} onChange={(v) => set(taskQuery, v)} />
+      <Tabs label={strings.list.filter} value={read(taskFilter)} onChange={(v) => set(taskFilter, v as TaskFilter)}>
+        <Tab value="active" label={strings.list.tab.active(counts.active)}>
+          {rows('active')}
+        </Tab>
+        <Tab value="done" label={strings.list.tab.done(counts.done)}>
+          {rows('done')}
+        </Tab>
+        <Tab value="all" label={strings.list.tab.all(counts.all)}>
+          {rows('all')}
+        </Tab>
+      </Tabs>
       {nextCursor ? (
         <Button variant="outline" disabled={read(loadingMore)} onPress={loadMore}>
           {read(loadingMore) ? strings.loading : strings.loadMore}
         </Button>
       ) : null}
+      <Text muted size="xs">
+        {strings.list.updated} <RelativeTime at={fetchedAt} muted />
+      </Text>
     </Stack>
   )
 }
@@ -226,34 +302,60 @@ function DetailView({ id }: { id: string }) {
   )
 }
 
+function Description({ text }: { text: string | null }) {
+  if (!text) return <Text muted>{strings.noDescription}</Text>
+  return (
+    <Stack gap="xs">
+      {describeBlocks(text).map((b, i) =>
+        b.kind === 'heading' ? (
+          <Text key={i} weight="semibold" size="xs" muted>
+            {b.text}
+          </Text>
+        ) : (
+          <Text key={i}>{b.kind === 'bullet' ? `•  ${b.text}` : b.text}</Text>
+        )
+      )}
+    </Stack>
+  )
+}
+
 function TaskDetailBody({ view }: { view: TaskView }) {
   const { task } = view
+  const total = task.todoCount ?? 0
+  const done = task.todosDone ?? 0
   return (
-    <Stack gap="sm">
+    <Stack gap="md">
       {view.stale ? <Stale fetchedAt={view.fetchedAt} /> : null}
-      <Text weight="semibold">{task.title}</Text>
-      <Row gap="sm" wrap align="center">
-        <Text muted size="xs">
-          {strings.cloudStatus}
-        </Text>
-        <Badge tone="neutral">{task.status}</Badge>
-        {task.priority ? <Badge tone="neutral">{strings.priority(task.priority)}</Badge> : null}
-        {task.type ? <Badge tone="neutral">{task.type}</Badge> : null}
-      </Row>
-      <PlaybookSection playbook={task.playbook} fetchedAt={view.fetchedAt} />
-      <KeyValue
-        items={[
-          { label: strings.field.todos, value: progress(task) ?? strings.unavailable },
-          { label: strings.field.milestone, value: task.milestone ?? strings.unavailable },
-          { label: strings.field.due, value: task.dueDate ? task.dueDate.slice(0, 10) : strings.unavailable },
-          { label: strings.field.blockedBy, value: task.blockedBy.length ? task.blockedBy.map((t) => t.title).join(', ') : strings.none },
-          { label: strings.field.id, value: task.id, code: true }
-        ]}
-      />
-      <Text muted size="xs">
-        {strings.field.description}
-      </Text>
-      <Text>{task.description ?? strings.noDescription}</Text>
+      <Stack gap="xs">
+        <Heading level={2}>{task.title}</Heading>
+        <Row gap="xs" wrap align="center">
+          <Text muted size="xs">
+            {strings.cloudStatus}
+          </Text>
+          <Badge tone={statusTone(task.status)}>{statusLabel(task.status)}</Badge>
+          {task.priority ? <Badge tone={priorityTone(task.priority)}>{priorityLabel(task.priority) as string}</Badge> : null}
+          {task.type ? <Badge tone="neutral">{typeLabel(task.type) as string}</Badge> : null}
+        </Row>
+        {total > 0 ? <Progress label={strings.todos(done, total)} value={Math.round((done / total) * 100)} /> : null}
+      </Stack>
+      <WorkspaceSection taskId={task.id} projectId={view.projectId} projectName={view.projectName} />
+      <Card title={strings.detail.playbook}>
+        <PlaybookSection playbook={task.playbook} fetchedAt={view.fetchedAt} />
+      </Card>
+      <Card title={strings.field.description}>
+        <Description text={task.description} />
+      </Card>
+      <Collapsible title={strings.detail.details}>
+        <KeyValue
+          items={[
+            { label: strings.field.todos, value: progress(task) ?? strings.unavailable },
+            { label: strings.field.milestone, value: task.milestone ?? strings.unavailable },
+            { label: strings.field.due, value: task.dueDate ? task.dueDate.slice(0, 10) : strings.unavailable },
+            { label: strings.field.blockedBy, value: task.blockedBy.length ? task.blockedBy.map((t) => t.title).join(', ') : strings.none },
+            { label: strings.field.id, value: task.id, code: true }
+          ]}
+        />
+      </Collapsible>
       <Button variant="outline" icon="open-external" onPress={() => openInResolflow(view.link)}>
         {strings.openInResolflow}
       </Button>
@@ -265,7 +367,6 @@ function TaskDetailBody({ view }: { view: TaskView }) {
       <Text muted size="xs">
         {strings.readOnlyHint}
       </Text>
-      <WorkspaceSection taskId={task.id} projectId={view.projectId} projectName={view.projectName} />
     </Stack>
   )
 }
