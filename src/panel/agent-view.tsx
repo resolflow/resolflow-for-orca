@@ -57,15 +57,21 @@ export function AgentSection({
   }
   return (
     <Stack gap="sm">
-      <Row gap="sm" align="center" wrap>
+      <Stack gap="xs">
         <Text muted size="xs">
           {strings.agent.localStatus}
         </Text>
-        <Badge tone={TONE[local.state]}>{strings.agent.state[local.state]}</Badge>
-        {local.agent ? <Text size="xs">{label}</Text> : null}
-        {local.since && local.state !== 'idle' ? <RelativeTime at={Date.parse(local.since)} muted /> : null}
-      </Row>
-      {local.agentState ? <Text size="xs">{strings.agent.agentState[local.agentState]}</Text> : null}
+        <Row gap="xs" align="center" wrap>
+          <Badge tone={TONE[local.state]}>{strings.agent.state[local.state]}</Badge>
+          {local.agent ? <Text size="sm">{label}</Text> : null}
+          {local.since && local.state !== 'idle' ? <RelativeTime at={Date.parse(local.since)} muted /> : null}
+        </Row>
+        {local.agentState ? (
+          <Text muted size="xs">
+            {strings.agent.agentState[local.agentState]}
+          </Text>
+        ) : null}
+      </Stack>
       {local.state === 'unknown' && local.reason ? (
         <Text muted size="xs">
           {strings.agent.reason(local.reason as ErrorCode)}

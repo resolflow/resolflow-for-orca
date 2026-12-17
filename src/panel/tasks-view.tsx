@@ -289,13 +289,47 @@ function DetailView({ id }: { id: string }) {
           {strings.refresh}
         </Button>
       </Row>
-      {detail.state === 'idle' || detail.state === 'loading' ? <Skeleton lines={5} label={strings.loading} /> : null}
+      {detail.state === 'idle' || detail.state === 'loading' ? <Loading id={id} /> : null}
       {detail.state === 'error' ? (
         <Callout tone="danger" icon="error">
           <Text>{errorText(detail.code)}</Text>
         </Callout>
       ) : null}
       {detail.state === 'ready' ? <TaskDetailBody view={detail.value} /> : null}
+    </Stack>
+  )
+}
+
+/** While the detail loads, show what the list already knows about the task. */
+function Loading({ id }: { id: string }) {
+  const page = read(taskPage)
+  const task = page.state === 'ready' ? page.value.tasks.find((t) => t.id === id) : undefined
+  if (!task) return <Skeleton lines={5} label={strings.loading} />
+  return (
+    <Stack gap="md">
+      <TaskHeader task={task} />
+      <Skeleton lines={5} label={strings.loading} />
+    </Stack>
+  )
+}
+
+function TaskHeader({ task }: { task: TaskSummary }) {
+  const total = task.todoCount ?? 0
+  const done = task.todosDone ?? 0
+  return (
+    <Stack gap="xs">
+      <Heading level={2}>{task.title}</Heading>
+      <Row gap="xs" wrap align="center">
+        <Text muted size="xs">
+          {strings.cloudStatus}
+        </Text>
+        <Badge tone={statusTone(task.status)}>{statusLabel(task.status)}</Badge>
+        {notablePriority(task.priority) ? <Badge tone={priorityTone(task.priority)}>{priorityLabel(task.priority) as string}</Badge> : null}
+        <Text muted size="xs">
+          {[typeLabel(task.type), total > 0 ? strings.todos(done, total) : null].filter(Boolean).join(' · ')}
+        </Text>
+      </Row>
+      {done > 0 ? <Progress label={strings.todos(done, total)} labelHidden value={Math.round((done / total) * 100)} /> : null}
     </Stack>
   )
 }
@@ -319,25 +353,10 @@ function Description({ text }: { text: string | null }) {
 
 function TaskDetailBody({ view }: { view: TaskView }) {
   const { task } = view
-  const total = task.todoCount ?? 0
-  const done = task.todosDone ?? 0
   return (
     <Stack gap="md">
       {view.stale ? <Stale fetchedAt={view.fetchedAt} /> : null}
-      <Stack gap="xs">
-        <Heading level={2}>{task.title}</Heading>
-        <Row gap="xs" wrap align="center">
-          <Text muted size="xs">
-            {strings.cloudStatus}
-          </Text>
-          <Badge tone={statusTone(task.status)}>{statusLabel(task.status)}</Badge>
-          {notablePriority(task.priority) ? <Badge tone={priorityTone(task.priority)}>{priorityLabel(task.priority) as string}</Badge> : null}
-          <Text muted size="xs">
-            {[typeLabel(task.type), total > 0 ? strings.todos(done, total) : null].filter(Boolean).join(' · ')}
-          </Text>
-        </Row>
-        {done > 0 ? <Progress label={strings.todos(done, total)} labelHidden value={Math.round((done / total) * 100)} /> : null}
-      </Stack>
+      <TaskHeader task={task} />
       <WorkspaceSection taskId={task.id} projectId={view.projectId} projectName={view.projectName} />
       <Card title={strings.field.description}>
         <Description text={task.description} />
