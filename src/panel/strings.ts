@@ -16,8 +16,10 @@ export const strings = {
     offline: 'Offline',
     checking: 'Checking…'
   },
-  intro:
-    'Connect one Resolflow project to see its tasks here. The plugin sends your project token only to Resolflow Cloud (api.resolflow.ai). It never gives it to agents, prompts or logs, and never stores it outside your OS keyring.',
+  intro: 'Connect a Resolflow project to see its tasks here and start agents on them.',
+  tokenSafety: 'How the token is kept',
+  tokenSafetyText:
+    'The plugin sends your project token only to Resolflow Cloud (api.resolflow.ai). It never gives it to agents, prompts or logs, and never stores it outside your OS keyring.',
   tokenLabel: 'Project token',
   tokenPlaceholder: 'Paste a project token',
   tokenHelp: 'A project lead creates tokens in the project’s Connect agent tab on resolflow.ai.',
@@ -25,7 +27,7 @@ export const strings = {
   rememberUnavailable: 'No OS keyring available: the token is kept only until Orca restarts.',
   connect: 'Connect',
   connecting: 'Connecting…',
-  createAccount: 'Create a free Resolflow account',
+  createAccount: 'Create a Resolflow account',
   openResolflow: 'Open resolflow.ai',
   connectedTo: 'Project',
   credential: { keyring: 'Token in OS keyring', session: 'This session only' },
@@ -105,10 +107,10 @@ export const strings = {
       unknown: 'Unknown'
     },
     agentState: {
-      working: 'The agent is working.',
-      blocked: 'The agent is waiting for you (permission or question).',
-      waiting: 'The agent is waiting for you.',
-      done: 'The agent finished its turn and is waiting for your next message.'
+      working: 'Working.',
+      blocked: 'Waiting for you: a permission or a question.',
+      waiting: 'Waiting for you.',
+      done: 'Finished its turn; waiting for your next message.'
     },
     reason: (code: string) =>
       code === 'capability_denied'
@@ -125,14 +127,15 @@ export const strings = {
     setupHelp:
       'The agent reaches Resolflow through its own MCP setup, never this panel’s token. Run the command from the project’s Connect agent tab once per repository (worktrees share it), or add -s user to set it up once for this computer. If it is missing or for another project, the agent is told to stop.',
     permissionNotice:
-      'Orca starts the agent with your Orca agent settings, including its permission mode. If Orca is set to skip permission prompts, the agent first asks you to accept that: read it before you answer. This plugin never turns approvals off.',
+      'The agent starts with your Orca agent settings. If they skip permission prompts, the agent asks you to accept that first: read it before you answer. This plugin never turns approvals off.',
     boundary: 'Local only: the agent never changes the task here. It reports to Resolflow itself.',
     unknownLaunch: 'Orca did not confirm whether the agent started. Check again before starting another one.',
     failed: (code?: string) => `The agent did not start${code ? ` (${code})` : ''}.`
   },
   quick: {
-    intro: 'Create a worktree for this task and start your agent in it. You review everything here first.',
-    whatAgentGets: (agent: string) => `What ${agent} receives`,
+    intro: 'Create a worktree for this task and start your agent in it.',
+    options: (agent: string) => `Worktree name · ${agent} message`,
+    whatAgentGets: (agent: string) => `${agent} receives only this message:`,
     preview: (name: string, project: string, agent: string) =>
       `Creates branch and worktree “${name}” in “${project}”, links it to this task, then starts ${agent} there. Orca runs the project’s setup script as its settings say.`,
     go: (agent: string) => `Create worktree & start ${agent}`,
@@ -193,6 +196,7 @@ export const strings = {
   },
   loading: 'Loading',
   retry: 'Retry',
+  about: 'About this plugin',
   hostApi: (major: number, minor: number) => `Host API ${major}.${minor}`,
   secretStore: {
     'os-keyring': 'Credentials are protected by the OS keyring',

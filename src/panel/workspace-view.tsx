@@ -166,44 +166,25 @@ function QuickStart({ taskId, project }: { taskId: string; project: { projectId:
       {gitProjects.length === 0 ? (
         <Text muted>{strings.workspace.noGitProjects}</Text>
       ) : (
-        <Select
-          label={strings.workspace.pickProject}
-          placeholder={strings.workspace.choose}
-          value={projectId}
-          options={gitProjects.map((p) => ({ value: p.id, label: p.name }))}
-          disabled={busy}
-          onChange={(value) => set(pickedProject, value)}
-        />
+        <Row gap="sm" wrap>
+          <Select
+            label={strings.workspace.pickProject}
+            placeholder={strings.workspace.choose}
+            value={projectId}
+            options={gitProjects.map((p) => ({ value: p.id, label: p.name }))}
+            disabled={busy}
+            onChange={(value) => set(pickedProject, value)}
+          />
+          <Select
+            label={strings.agent.agent}
+            value={agent}
+            options={SUPPORTED_AGENTS.map((a) => ({ value: a.id, label: a.label }))}
+            disabled={busy}
+            onChange={(value) => set(pickedAgent, value)}
+          />
+        </Row>
       )}
-      <Row gap="sm" wrap>
-        <Input label={strings.workspace.nameLabel} defaultValue={name} maxLength={60} invalid={!nameOk} disabled={busy} onChange={(value) => set(worktreeName, value.trim())} />
-        <Select
-          label={strings.agent.agent}
-          value={agent}
-          options={SUPPORTED_AGENTS.map((a) => ({ value: a.id, label: a.label }))}
-          disabled={busy}
-          onChange={(value) => set(pickedAgent, value)}
-        />
-      </Row>
-      {!nameOk ? (
-        <Text tone="danger" size="xs">
-          {strings.workspace.nameHelp}
-        </Text>
-      ) : null}
-      <Collapsible title={strings.quick.whatAgentGets(agentLabel)}>
-        <Stack gap="xs">
-          <Code block>{prompt}</Code>
-          <Text muted size="xs">
-            {strings.agent.setupHelp}
-          </Text>
-        </Stack>
-      </Collapsible>
       <Checkbox label={strings.agent.confirmSetup(agentLabel, project.projectName)} checked={confirmed} disabled={busy} onChange={(checked) => set(setupConfirmed, checked)} />
-      {local && nameOk ? (
-        <Text muted size="xs">
-          {strings.quick.preview(name, local.name, agentLabel)}
-        </Text>
-      ) : null}
       <Button
         variant="solid"
         tone="accent"
@@ -213,9 +194,34 @@ function QuickStart({ taskId, project }: { taskId: string; project: { projectId:
       >
         {busy ? strings.workspace.working : strings.quick.go(agentLabel)}
       </Button>
+      {local && nameOk ? (
+        <Text muted size="xs">
+          {strings.quick.preview(name, local.name, agentLabel)}
+        </Text>
+      ) : null}
+      {!nameOk ? (
+        <Text tone="danger" size="xs">
+          {strings.workspace.nameHelp}
+        </Text>
+      ) : null}
       <Text muted size="xs">
         {strings.agent.permissionNotice}
       </Text>
+      <Collapsible title={strings.quick.options(agentLabel)}>
+        <Stack gap="sm">
+          <Input label={strings.workspace.nameLabel} defaultValue={name} maxLength={60} invalid={!nameOk} disabled={busy} onChange={(value) => set(worktreeName, value.trim())} />
+          <Text muted size="xs">
+            {strings.workspace.nameHelp}
+          </Text>
+          <Text muted size="xs">
+            {strings.quick.whatAgentGets(agentLabel)}
+          </Text>
+          <Code block>{prompt}</Code>
+          <Text muted size="xs">
+            {strings.agent.setupHelp}
+          </Text>
+        </Stack>
+      </Collapsible>
       <Row gap="sm" wrap>
         <Button variant="ghost" size="sm" disabled={busy} icon="link" onPress={startLink}>
           {strings.workspace.linkExisting}
@@ -394,6 +400,12 @@ function CreateForm({ taskId, review }: { taskId: string; review: boolean }) {
   )
 }
 
+/** The branch, only when it is not just the worktree name (Orca may add a prefix such as "me/"). */
+function branchNote(branch: string | null, name: string | null): string | null {
+  if (!branch || !name || branch === name || branch.endsWith(`/${name}`)) return null
+  return branch
+}
+
 type CloudProject = { projectId: string; projectName: string }
 
 function Current({ taskId, view, project }: { taskId: string; view: BindingView; project: CloudProject }) {
@@ -453,7 +465,7 @@ function Current({ taskId, view, project }: { taskId: string; view: BindingView;
             <Stack gap="xs">
               <Text weight="medium">{`⎇ ${binding.name ?? strings.unavailable}`}</Text>
               <Text muted size="xs">
-                {[binding.branch, binding.projectName, strings.workspace.originText[binding.origin]].filter(Boolean).join(' · ')}
+                {[branchNote(binding.branch, binding.name), binding.projectName, strings.workspace.originText[binding.origin]].filter(Boolean).join(' · ')}
               </Text>
             </Stack>
             <Row gap="xs">

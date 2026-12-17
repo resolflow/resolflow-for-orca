@@ -17,8 +17,19 @@ const requests: MockRequests = {
   'binding.get': (input: { taskId: string }) => DEMO_SNAPSHOT[`binding.get:${input.taskId}`] as never
 }
 
+/** The feature task before anyone started on it: no worktree, no agent. */
+const notStarted: MockRequests = {
+  ...requests,
+  'tasks.get': () => DEMO_SNAPSHOT[`tasks.get:${FEATURE}`] as never,
+  'binding.get': () =>
+    ({ ok: true, data: { taskId: FEATURE, local: { state: 'not_linked', canLaunch: false, canFocus: false, canResume: false }, binding: null, operation: null } }) as never
+}
+const disconnected: MockRequests = { ...requests, 'connection.status': () => ({ ok: true, data: { state: 'disconnected' } }) as never }
+
 export default defineCheck({
   list: { requests },
   feature: { requests, persisted: { plugin: { lastOpened: { projectId: PROJECT, taskId: FEATURE } } } },
-  bug: { requests, persisted: { plugin: { lastOpened: { projectId: PROJECT, taskId: BUG } } } }
+  bug: { requests, persisted: { plugin: { lastOpened: { projectId: PROJECT, taskId: BUG } } } },
+  start: { requests: notStarted, persisted: { plugin: { lastOpened: { projectId: PROJECT, taskId: FEATURE } } } },
+  connect: { requests: disconnected }
 })

@@ -2,7 +2,7 @@
 // Connect / disconnect UI. The token lives in a panel-run atom only while typed: it is cleared
 // the moment it is handed to the worker, and the worker never sends it back.
 import {
-  IconButton, atom, Badge, Button, Callout, Input, Link, plugin, read, Row, set, shell, Stack, Switch, Text } from 'orca'
+  IconButton, atom, Badge, Button, Callout, Collapsible, Input, Link, plugin, read, Row, set, shell, Stack, Switch, Text } from 'orca'
 import type { ConnectionView } from '../protocol/requests.ts'
 import type { SecretProtection } from '../host/capabilities.ts'
 import type { ErrorCode } from '../shared/result.ts'
@@ -91,7 +91,7 @@ function ConnectForm({ secretProtection }: { secretProtection: SecretProtection 
   const draft = read(tokenDraft)
   return (
     <Stack gap="sm">
-      <Text size="sm">{strings.intro}</Text>
+      <Text>{strings.intro}</Text>
       <Input
         label={strings.tokenLabel}
         type="password"
@@ -115,6 +115,11 @@ function ConnectForm({ secretProtection }: { secretProtection: SecretProtection 
       <Button variant="solid" tone="accent" icon="plug" disabled={busy || draft.trim().length === 0} onPress={() => connect(canRemember)}>
         {busy ? strings.connecting : strings.connect}
       </Button>
+      <Collapsible title={strings.tokenSafety}>
+        <Text muted size="xs">
+          {strings.tokenSafetyText}
+        </Text>
+      </Collapsible>
       <Row gap="sm" wrap>
         <Link onPress={() => open(LINKS.signup)}>{strings.createAccount}</Link>
       </Row>

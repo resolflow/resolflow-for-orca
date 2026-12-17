@@ -252,7 +252,7 @@ test('workspace: unlinked task offers link and new worktree; link picks a local 
   })
   const view = await mount(panel, { host })
   await view.press({ testId: TASK1 })
-  assert.ok(view.find({ text: 'Create a worktree for this task and start your agent in it. You review everything here first.' }))
+  assert.ok(view.find({ text: 'Create a worktree for this task and start your agent in it.' }))
   await view.press({ text: 'Link existing' })
   assert.ok(view.find({ text: '2 remote, SSH or WSL items are not shown: only this computer is supported.' }))
   await view.select({ label: 'Workspace on this computer' }, 'w_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
@@ -448,7 +448,8 @@ test('quick start: one reviewed click creates the worktree, then starts the agen
   })
   const view = await mount(panel, { host })
   await view.press({ testId: TASK1 })
-  assert.equal(view.valueOf({ label: 'Worktree name' }), 'rf-3aceebe2')
+  // The default name is in the preview next to the button (editing it is folded away).
+  assert.ok(text(view).includes('Creates branch and worktree “rf-3aceebe2” in “orca-test-repo”'))
   await assert.rejects(view.press({ text: 'Create worktree & start Claude Code' }), /disabled/)
   assert.equal(sent.length, 0)
   await view.toggle({ label: 'Claude Code on this computer has Resolflow MCP set up for “Demo Project”' })
