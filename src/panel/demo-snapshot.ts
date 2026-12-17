@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Worker answers captured from a real Orca + Resolflow session on 2026-12-15 (demo project
-// "Orca Plugin Demo", repository linkly, Claude Code working on two tasks). Used only by
+// "Orca Plugin Demo", Orca project resolflow-orca-plugin, Claude Code working on two tasks;
+// local answers refreshed 2026-12-17 after the project was renamed in Orca). Used only by
 // panel.check.ts to render README screenshots; the two test tasks pending cancellation are left out.
 export const DEMO_SNAPSHOT: Record<string, unknown> = {
  "app.status": {
@@ -201,7 +202,7 @@ export const DEMO_SNAPSHOT: Record<string, unknown> = {
     },
     {
      "id": "b5efcaec-4e81-4b38-8733-2a8e8e444b91",
-     "name": "orca-test-repo",
+     "name": "resolflow-orca-plugin",
      "kind": "git"
     }
    ],
@@ -222,7 +223,7 @@ export const DEMO_SNAPSHOT: Record<string, unknown> = {
      "name": "main",
      "kind": "worktree",
      "projectId": "b5efcaec-4e81-4b38-8733-2a8e8e444b91",
-     "projectName": "orca-test-repo",
+     "projectName": "resolflow-orca-plugin",
      "branch": "main",
      "boundTaskId": null
     },
@@ -231,7 +232,7 @@ export const DEMO_SNAPSHOT: Record<string, unknown> = {
      "name": "rf-3aceebe2",
      "kind": "worktree",
      "projectId": "b5efcaec-4e81-4b38-8733-2a8e8e444b91",
-     "projectName": "orca-test-repo",
+     "projectName": "resolflow-orca-plugin",
      "branch": "resolflow-dev/rf-3aceebe2",
      "boundTaskId": null
     },
@@ -240,7 +241,7 @@ export const DEMO_SNAPSHOT: Record<string, unknown> = {
      "name": "rf-408540b7",
      "kind": "worktree",
      "projectId": "b5efcaec-4e81-4b38-8733-2a8e8e444b91",
-     "projectName": "orca-test-repo",
+     "projectName": "resolflow-orca-plugin",
      "branch": "resolflow-dev/rf-408540b7",
      "boundTaskId": "408540b7-b739-40cb-bd6c-d7e31885feab"
     },
@@ -249,7 +250,7 @@ export const DEMO_SNAPSHOT: Record<string, unknown> = {
      "name": "rf-ba52d047",
      "kind": "worktree",
      "projectId": "b5efcaec-4e81-4b38-8733-2a8e8e444b91",
-     "projectName": "orca-test-repo",
+     "projectName": "resolflow-orca-plugin",
      "branch": "resolflow-dev/rf-ba52d047",
      "boundTaskId": "ba52d047-be62-4a50-ac2a-e64769ea5938"
     }
@@ -340,7 +341,7 @@ export const DEMO_SNAPSHOT: Record<string, unknown> = {
     "workspaceKey": "w_0d26f40d3ee2ddb14e94fdaa3ae4524d",
     "name": "rf-408540b7",
     "branch": "resolflow-dev/rf-408540b7",
-    "projectName": "orca-test-repo",
+    "projectName": "resolflow-orca-plugin",
     "origin": "plugin",
     "state": "linked",
     "linkedAt": "2026-12-15T05:01:56.020Z"
@@ -392,7 +393,7 @@ export const DEMO_SNAPSHOT: Record<string, unknown> = {
     "workspaceKey": "w_a1970bc74ae6c46fffca7b5a737fd603",
     "name": "rf-ba52d047",
     "branch": "resolflow-dev/rf-ba52d047",
-    "projectName": "orca-test-repo",
+    "projectName": "resolflow-orca-plugin",
     "origin": "plugin",
     "state": "linked",
     "linkedAt": "2026-12-15T05:01:54.930Z"
