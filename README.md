@@ -1,4 +1,4 @@
-<p align="center"><a href="https://resolflow.ai/?utm_source=orca-connector&utm_medium=integration&utm_campaign=orca-launch"><img src="docs/images/banner.png" alt="Resolflow for Orca: your task board, right next to your agents. Get started at resolflow.ai" width="880"></a></p>
+<p align="center"><a href="https://resolflow.ai/?utm_source=orca-connector&utm_medium=integration&utm_campaign=orca-launch"><img src="docs/images/banner.png" alt="Resolflow × Orca: manage your AI coding agents like a real team. Free and open source plugin. Start free at resolflow.ai" width="880"></a></p>
 
 # Resolflow for Orca
 
