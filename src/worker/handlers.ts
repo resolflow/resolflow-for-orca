@@ -12,7 +12,7 @@ import type { ConnectionManager } from './connection.ts'
 import type { Handler } from './router.ts'
 import type { TaskReader } from './tasks.ts'
 
-export const PLUGIN_VERSION = '0.1.0'
+export const PLUGIN_VERSION = '0.1.1'
 
 export type HandlerDeps = { probe: HostProbe; connection: ConnectionManager; tasks: TaskReader; binding: BindingService }
 

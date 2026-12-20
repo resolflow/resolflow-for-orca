@@ -11,7 +11,7 @@ const UNTRUSTED = '<b>Untrusted</b> $(rm -rf ~)'
 const status = (secretProtection: 'os-keyring' | 'unavailable' = 'os-keyring'): Result<AppStatus> => ({
   ok: true,
   data: {
-    pluginVersion: '0.1.0',
+    pluginVersion: '0.1.1',
     host: { api: { major: 1, minor: 10 }, features: {}, secretProtection } as HostCapabilities,
     connection: { state: 'disconnected' }
   }

@@ -23,7 +23,7 @@ Everything happens in Orca's sidebar, next to the agent doing the work:
 
 *Real screenshots from Orca 1.4.310: a demo project (a small URL shortener) with Claude Code working on two of its tasks. The two panel close-ups are rendered by `orca plugin shot --scenario` from data captured in that session (`src/panel/demo-snapshot.ts`).*
 
-> **Status: v0.1.0, first public release.** Tested on macOS with Orca 1.4.310 and Claude Code. See the
+> **Status: v0.1.1.** Tested on macOS with Orca 1.4.310 and Claude Code. See the
 > [support matrix](#support-matrix) and [limitations](#limitations).
 
 ## What it does and does not do
@@ -48,7 +48,7 @@ Everything happens in Orca's sidebar, next to the agent doing the work:
 ## Install
 
 ```sh
-orca plugin install resolflow/resolflow-for-orca@v0.1.0
+orca plugin install resolflow/resolflow-for-orca@v0.1.1
 ```
 
 Orca stops and lists the access the plugin asks for (below), with the exact command to approve
@@ -137,7 +137,7 @@ no Resolflow tools, it says so and stops.
 
 ```sh
 orca plugin update resolflow.resolflow-for-orca              # newest version tag; Orca asks again if access changes
-orca plugin install resolflow/resolflow-for-orca@v0.1.0      # a specific version (also to roll back)
+orca plugin install resolflow/resolflow-for-orca@v0.1.1      # a specific version (also to roll back)
 orca plugin uninstall resolflow.resolflow-for-orca
 ```
 
