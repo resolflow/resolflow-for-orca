@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] - Unreleased (candidate)
+## [0.1.0] - 2026-12-21
 
 First public version. Tested on macOS (Apple silicon) with Orca 1.4.310 and Claude Code 2.1.
 
@@ -14,7 +14,7 @@ First public version. Tested on macOS (Apple silicon) with Orca 1.4.310 and Clau
   - Check connection, Disconnect, and a clear state when the token is revoked or moved.
 - **Task list.**
   - Search.
-  - Active, Done and All tabs.
+  - Tasks grouped by what needs you: Needs attention, In progress, Up next, and a folded Done & closed group.
   - Type icons, priority and status, todo progress.
   - The local worktree linked to each task.
   - In-progress and urgent work sorted first.
