@@ -4,7 +4,7 @@
   "execution": "trusted-worker",
   "id": "resolflow-for-orca",
   "name": "Resolflow for Orca",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Bring your Resolflow Cloud tasks into Orca: browse authorized tasks, bind a workspace and launch your own agent on managed work.",
   "author": {
     "name": "Resolflow",
@@ -13,6 +13,33 @@
   "repository": "https://github.com/resolflow/resolflow-for-orca",
   "license": "Apache-2.0",
   "homepage": "https://resolflow.ai",
+  "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "Resolflow × Orca: manage your AI coding agents like a real team. Free and open source plugin."
+  },
+  "screenshots": [
+    {
+      "path": "assets/board.png",
+      "alt": "The Resolflow panel in Orca: tasks grouped by what needs you, next to a task with its linked worktree and agent.",
+      "caption": "Your Resolflow board, inside Orca"
+    },
+    {
+      "path": "assets/start.png",
+      "alt": "Work on this task: pick the Git project and Claude Code, confirm the setup, then create the worktree and start the agent.",
+      "caption": "One click: a fresh worktree with Claude Code on the task"
+    },
+    {
+      "path": "assets/review.png",
+      "alt": "A fixed bug waiting for review, with the local agent status Needs you and buttons to focus the agent or open its worktree.",
+      "caption": "Know when an agent needs you"
+    },
+    {
+      "path": "assets/connect.png",
+      "alt": "The connect form: paste a Resolflow project token and keep it in the OS keyring.",
+      "caption": "Connect with one project token"
+    }
+  ],
   "engines": {
     "orca": ">=1.4.310"
   },

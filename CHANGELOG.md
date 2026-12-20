@@ -3,6 +3,17 @@
 All notable changes to this project are documented here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.1] - 2026-12-21
+
+### Added
+
+- Directory listing images: an icon, a cover and four screenshots, declared in `orca-plugin.json`
+  (`assets/`, rendered from `docs/marketing/store/store.html` by `scripts/render-store-images.sh`).
+
+### Changed
+
+- The manifest check also verifies that the worker's `PLUGIN_VERSION` matches the manifest.
+
 ## [0.1.0] - 2026-12-21
 
 First public version. Tested on macOS (Apple silicon) with Orca 1.4.310 and Claude Code 2.1.
@@ -46,4 +57,5 @@ First public version. Tested on macOS (Apple silicon) with Orca 1.4.310 and Clau
   [docs/QA-REPORT.md](docs/QA-REPORT.md)).
 - CI runs `npm ci --ignore-scripts`, `npm audit` and a secret scan over the full history.
 
+[0.1.1]: https://github.com/resolflow/resolflow-for-orca/releases/tag/v0.1.1
 [0.1.0]: https://github.com/resolflow/resolflow-for-orca/releases/tag/v0.1.0

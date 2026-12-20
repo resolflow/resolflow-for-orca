@@ -23,6 +23,9 @@ for (const { kind } of manifest.capabilities ?? []) {
 if ((manifest.contributes?.hooks ?? []).length > 0) problems.push('hooks are not allowed by policy')
 if ((manifest.contributes?.mcpServers ?? []).length > 0) problems.push('mcpServers need a reviewed design')
 if (manifest.version !== pkg.version) problems.push(`version mismatch: manifest ${manifest.version} vs package ${pkg.version}`)
+const handlers = readFileSync(new URL('../src/worker/handlers.ts', import.meta.url), 'utf8')
+const workerVersion = handlers.match(/PLUGIN_VERSION = '([^']+)'/)?.[1]
+if (workerVersion !== manifest.version) problems.push(`version mismatch: manifest ${manifest.version} vs PLUGIN_VERSION ${workerVersion}`)
 if (manifest.id.startsWith('orca-')) problems.push('ids starting with orca- are reserved by Orca')
 if ('publisher' in manifest) problems.push('publisher is deprecated: Orca derives it from the repository owner')
 if (manifest.license !== 'Apache-2.0') problems.push('license must be Apache-2.0')

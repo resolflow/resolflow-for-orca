@@ -7,7 +7,7 @@ export const DEMO_SNAPSHOT: Record<string, unknown> = {
  "app.status": {
   "ok": true,
   "data": {
-   "pluginVersion": "0.1.0",
+   "pluginVersion": "0.1.1",
    "host": {
     "api": {
      "major": 1,

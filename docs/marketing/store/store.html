@@ -1,0 +1,192 @@
+<!doctype html>
+<!-- Source of the Orca plugin directory images listed in orca-plugin.json (cover, screenshots, icon).
+     One page, one frame per #hash. Render each at 1600×1000 (icon: 256×256), device scale 1,
+     so the panel shots (raw/*.png, CSS pixels from `orca plugin shot --scenario`) stay sharp:
+       Chrome --headless=new --hide-scrollbars --force-device-scale-factor=1 --window-size=1600,1000
+              --screenshot=assets/<name>.png "file://$PWD/docs/marketing/store/store.html#<name>"
+     scripts/render-store-images.sh does all of them. Brand and claims as in ../banner.html. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Resolflow for Orca: directory images</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1600px; height: 1000px; overflow: hidden; background: #0b0c0e; }
+  body { font-family: -apple-system, "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif; color: #f4f6fb; }
+  .frame { display: none; position: relative; width: 1600px; height: 1000px; overflow: hidden;
+    background:
+      radial-gradient(760px 560px at 80% 40%, rgba(74, 222, 128, 0.18), transparent 65%),
+      radial-gradient(700px 460px at 4% 110%, rgba(22, 163, 74, 0.26), transparent 62%),
+      #0b0c0e; }
+  .frame.on { display: block; }
+  .grid { position: absolute; inset: 0;
+    background-image: linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px);
+    background-size: 40px 40px;
+    mask-image: radial-gradient(circle at 25% 40%, rgba(0,0,0,0.9), transparent 75%); }
+
+  /* Text column */
+  .copy { position: absolute; left: 96px; top: 96px; width: 620px; }
+  .brand { display: flex; align-items: center; gap: 18px; }
+  .brand .logo { height: 50px; display: block; }
+  .brand .x { color: #5b6270; font-size: 26px; font-weight: 300; }
+  .brand .orca { font-size: 29px; font-weight: 650; color: #d9dde6; letter-spacing: -0.3px; }
+  .pill { display: inline-block; font-size: 14px; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase;
+    padding: 7px 13px; border-radius: 999px; color: #4ADE80;
+    background: rgba(74, 222, 128, 0.10); border: 1px solid rgba(74, 222, 128, 0.45); }
+  .kicker { margin-top: 0; font-size: 16px; font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase; color: #4ADE80; }
+  h1 { font-size: 74px; line-height: 1.02; letter-spacing: -2.6px; font-weight: 800; }
+  h2 { margin-top: 18px; font-size: 56px; line-height: 1.05; letter-spacing: -1.8px; font-weight: 800; }
+  .hl { background: linear-gradient(90deg, #bbf7d0 0%, #4ADE80 50%, #22c55e 100%);
+        -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { margin-top: 26px; font-size: 24px; line-height: 1.45; color: #b9bfcc; }
+  .sub b { color: #fff; font-weight: 650; }
+  .points { margin-top: 34px; display: flex; flex-direction: column; gap: 18px; list-style: none; }
+  .points li { display: flex; gap: 14px; font-size: 22px; line-height: 1.4; color: #d6dae3; }
+  .points li::before { content: "✓"; color: #4ADE80; font-weight: 800; flex: none; }
+  .ticks { margin-top: 30px; display: flex; gap: 12px; flex-wrap: wrap; }
+  .tick { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; color: #e6e9f0;
+          padding: 9px 15px; border-radius: 11px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.11); }
+  .tick span { color: #4ADE80; font-weight: 800; }
+  .foot { position: absolute; left: 96px; bottom: 84px; display: flex; flex-direction: column; gap: 18px; align-items: flex-start; }
+  .row { display: flex; gap: 20px; align-items: center; }
+  .site { display: flex; align-items: center; gap: 14px; padding: 16px 26px 16px 16px; border-radius: 16px;
+    font-size: 26px; font-weight: 800; color: #052e16; letter-spacing: -0.2px;
+    background: linear-gradient(90deg, #86efac, #4ADE80); box-shadow: 0 14px 40px rgba(74,222,128,0.40); }
+  .site img { width: 42px; height: 42px; border-radius: 11px; display: block; }
+  .fine { font-size: 17px; line-height: 1.45; color: #868d9c; }
+  .fine b { color: #d6dae3; font-weight: 600; }
+  .mark { position: absolute; left: 96px; bottom: 70px; display: flex; align-items: center; gap: 14px; color: #868d9c; font-size: 18px; }
+  .mark img { height: 30px; display: block; }
+
+  /* Panel shots: 400 px wide CSS-pixel captures, shown 1:1 */
+  .shot { position: absolute; width: 400px; border-radius: 18px; overflow: hidden; background: #1b1b1d;
+    box-shadow: 0 40px 100px rgba(0,0,0,0.65), 0 0 0 1px rgba(255,255,255,0.13); }
+  .shot img { display: block; width: 400px; }
+  .shot::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 90px;
+    background: linear-gradient(transparent, #1b1b1d); }
+  .chip { position: absolute; padding: 11px 16px; border-radius: 999px; font-size: 16px; font-weight: 650;
+    background: rgba(14, 15, 17, 0.95); border: 1px solid rgba(255,255,255,0.16); color: #eef0f5;
+    box-shadow: 0 14px 36px rgba(0,0,0,0.5); display: flex; gap: 9px; align-items: center; white-space: nowrap; z-index: 2; }
+  .chip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .appicon { position: absolute; width: 104px; height: 104px; border-radius: 24px; z-index: 2; transform: rotate(-8deg);
+    box-shadow: 0 20px 48px rgba(0,0,0,0.6), 0 0 0 1px rgba(74,222,128,0.35), 0 0 70px rgba(74,222,128,0.30); }
+  .appicon img { width: 100%; height: 100%; display: block; border-radius: 24px; }
+
+  /* Icon frame */
+  .iconframe { display: none; width: 256px; height: 256px; }
+  .iconframe.on { display: block; }
+  .iconframe img { width: 256px; height: 256px; display: block; }
+</style>
+</head>
+<body>
+
+<!-- Cover: the page header in the directory -->
+<section class="frame" id="cover">
+  <div class="grid"></div>
+  <div class="copy" style="top: 92px; width: 700px">
+    <div class="brand">
+      <img class="logo" src="../brand/logo-dark.svg" alt="Resolflow.">
+      <span class="x">×</span><span class="orca">Orca</span>
+      <span class="pill">Free &amp; open source</span>
+    </div>
+    <h1 style="margin-top: 52px">Manage your AI<br>coding agents<br><span class="hl">like a real team.</span></h1>
+    <p class="sub">Your Resolflow task board, now <b>inside Orca</b>. One click puts Claude Code on any task, in its own fresh worktree.</p>
+    <div class="ticks">
+      <div class="tick"><span>✓</span>Free plugin</div>
+      <div class="tick"><span>✓</span>Open source · Apache-2.0</div>
+      <div class="tick"><span>✓</span>Token in your OS keyring</div>
+    </div>
+  </div>
+  <div class="foot">
+    <div class="row">
+      <div class="site"><img src="../brand/icon.svg" alt="">Start free at resolflow.ai →</div>
+      <div class="fine"><b>Free plan available</b><br>No credit card required</div>
+    </div>
+  </div>
+  <div class="shot" style="left: 880px; top: 150px; height: 720px; transform: rotate(-4deg); opacity: 0.92"><img src="raw/list.png" alt=""></div>
+  <div class="shot" style="left: 1130px; top: 70px; height: 860px"><img src="raw/start.png" alt=""></div>
+  <div class="appicon" style="left: 1462px; top: 852px"><img src="../brand/icon.svg" alt=""></div>
+  <div class="chip" style="left: 820px; top: 800px"><i style="background:#4ADE80"></i>Claude Code on it · 1 click</div>
+</section>
+
+<!-- Screenshot 1: the task board -->
+<section class="frame" id="board">
+  <div class="grid"></div>
+  <div class="copy">
+    <div class="kicker">Your board, inside Orca</div>
+    <h2>Every task your team<br>planned in <span class="hl">Resolflow</span>.</h2>
+    <ul class="points">
+      <li>Grouped by what needs you: needs attention, in progress, up next.</li>
+      <li>Status, priority, todo progress and the worktree each task lives in.</li>
+      <li>The full description and playbook stage, without leaving your editor.</li>
+    </ul>
+  </div>
+  <div class="mark"><img src="../brand/logo-dark.svg" alt="">resolflow.ai</div>
+  <div class="shot" style="left: 736px; top: 56px; height: 888px"><img src="raw/list.png" alt=""></div>
+  <div class="shot" style="left: 1160px; top: 56px; height: 888px"><img src="raw/feature.png" alt=""></div>
+</section>
+
+<!-- Screenshot 2: one click start -->
+<section class="frame" id="start">
+  <div class="grid"></div>
+  <div class="copy" style="width: 700px">
+    <div class="kicker">One reviewed click</div>
+    <h2>A fresh worktree with<br><span class="hl">Claude Code on the task</span>.</h2>
+    <ul class="points">
+      <li>Pick the Git project and the agent; the plugin creates the branch and worktree.</li>
+      <li>See the exact message the agent receives before anything starts.</li>
+      <li>The agent works the task through Resolflow MCP and reports there itself.</li>
+      <li>Your Orca agent settings apply. The plugin never turns approvals off.</li>
+    </ul>
+  </div>
+  <div class="mark"><img src="../brand/logo-dark.svg" alt="">resolflow.ai</div>
+  <div class="shot" style="left: 1000px; top: 56px; height: 888px"><img src="raw/start.png" alt=""></div>
+  <div class="chip" style="left: 756px; top: 636px"><i style="background:#4ADE80"></i>Worktree + agent · 1 click</div>
+</section>
+
+<!-- Screenshot 3: follow the agent and the review -->
+<section class="frame" id="review">
+  <div class="grid"></div>
+  <div class="copy" style="width: 700px">
+    <div class="kicker">Stay in the loop</div>
+    <h2>Know when an agent<br><span class="hl">needs you</span>.</h2>
+    <ul class="points">
+      <li>Local session status: starting, running, needs you or ended.</li>
+      <li>Focus the agent's terminal or resume its session in one click.</li>
+      <li>Reviews and approvals stay in Resolflow, where your team decides.</li>
+    </ul>
+  </div>
+  <div class="mark"><img src="../brand/logo-dark.svg" alt="">resolflow.ai</div>
+  <div class="shot" style="left: 1000px; top: 56px; height: 888px"><img src="raw/bug.png" alt=""></div>
+  <div class="chip" style="left: 640px; top: 466px"><i style="background:#f59e0b"></i>Bug fixed · 2/2 todos · Needs review</div>
+</section>
+
+<!-- Screenshot 4: connect -->
+<section class="frame" id="connect">
+  <div class="grid"></div>
+  <div class="copy" style="width: 700px">
+    <div class="kicker">Connect in seconds</div>
+    <h2>One project token.<br><span class="hl">Kept in your keyring</span>.</h2>
+    <ul class="points">
+      <li>Paste a Resolflow project token; it is checked with Resolflow Cloud.</li>
+      <li>Kept in your OS keyring or only for this session. Disconnect removes it.</li>
+      <li>Free and open source (Apache-2.0). Resolflow has a free plan, no credit card.</li>
+    </ul>
+  </div>
+  <div class="mark"><img src="../brand/logo-dark.svg" alt="">resolflow.ai</div>
+  <div class="shot" style="left: 1000px; top: 250px; height: 480px"><img src="raw/connect.png" alt=""></div>
+</section>
+
+<!-- Icon: square, 256×256 -->
+<div class="iconframe" id="icon"><img src="../brand/icon.svg" alt=""></div>
+
+<script>
+  const id = (location.hash || '#cover').slice(1)
+  const el = document.getElementById(id)
+  if (el) el.classList.add('on')
+  if (id === 'icon') { document.documentElement.style.width = document.body.style.width = '256px'
+                       document.documentElement.style.height = document.body.style.height = '256px' }
+</script>
+</body>
+</html>
