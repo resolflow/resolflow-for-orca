@@ -21,9 +21,9 @@ Everything happens in Orca's sidebar, next to the agent doing the work:
 <img src="docs/images/panel-task.png" alt="Task detail: the Claude Code session of the task, its worktree, and the playbook stage awaiting review" width="300">
 </p>
 
-*Real screenshots from Orca 1.4.310: the demo project "linkly" (a small URL shortener) with Claude Code working on two of its tasks. The two panel close-ups are rendered by `orca plugin shot --scenario` from data captured in that session (`src/panel/demo-snapshot.ts`).*
+*Real screenshots from Orca 1.4.310: a demo project (a small URL shortener) with Claude Code working on two of its tasks. The two panel close-ups are rendered by `orca plugin shot --scenario` from data captured in that session (`src/panel/demo-snapshot.ts`).*
 
-> **Status: v0.1.0 candidate.** Tested on macOS with Orca 1.4.310 and Claude Code. See the
+> **Status: v0.1.0, first public release.** Tested on macOS with Orca 1.4.310 and Claude Code. See the
 > [support matrix](#support-matrix) and [limitations](#limitations).
 
 ## What it does and does not do
